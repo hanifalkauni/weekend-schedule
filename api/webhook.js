@@ -140,6 +140,7 @@ async function sendTelegramMessage(chatId, text) {
 
 /**
  * Queries Supabase REST API for schedule records matching user query within the date window.
+ * Supports exact match when userQuery is enclosed in single or double quotes (e.g. 'fernando').
  * @param {string} userQuery
  * @returns {Promise<Array>}
  */
@@ -152,6 +153,14 @@ async function fetchSchedules(userQuery) {
     throw new Error('Supabase environment variables (SUPABASE_URL, SUPABASE_API_KEY) are missing.');
   }
 
+  const isExactMatch = userQuery.length >= 2 && (
+    (userQuery.startsWith("'") && userQuery.endsWith("'")) ||
+    (userQuery.startsWith('"') && userQuery.endsWith('"'))
+  );
+
+  const cleanQuery = isExactMatch ? userQuery.slice(1, -1).trim() : userQuery.trim();
+  const ilikePattern = isExactMatch ? cleanQuery : `*${cleanQuery}*`;
+
   const monday = getMondayOfCurrentWeek();
   const sundayFourWeeks = getSundayFourWeeksAhead(monday);
 
@@ -159,11 +168,11 @@ async function fetchSchedules(userQuery) {
   const endDate = formatDateISO(sundayFourWeeks);
 
   const selectParam = encodeURIComponent('date,employee_nik,project_name,employees!inner(name)');
-  const ilikeParam = encodeURIComponent(`*${userQuery}*`);
+  const ilikeParam = encodeURIComponent(ilikePattern);
 
   const queryUrl = `${supabaseUrl}/rest/v1/schedules?select=${selectParam}&date=gte.${startDate}&date=lte.${endDate}&employees.name=ilike.${ilikeParam}&order=date.asc`;
 
-  console.log(`Fetching Supabase schedules with URL: ${queryUrl}`);
+  console.log(`Fetching Supabase schedules (exactMatch=${isExactMatch}) with URL: ${queryUrl}`);
 
   const response = await fetch(queryUrl, {
     method: 'GET',

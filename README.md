@@ -8,7 +8,9 @@ A serverless Node.js Telegram Bot deployed on **Vercel** that fetches bi-weekly 
 
 - ⚡ **Serverless & Ultra-Fast**: Runs on Vercel Serverless Functions with zero idle cost.
 - 🗄️ **Supabase REST API**: Direct querying via PostgREST with dynamic date filtering.
-- 🔍 **Case-Insensitive Search**: Partial name matching using PostgreSQL `ILIKE` filters (`employees.name=ilike.*query*`).
+- 🔍 **Partial & Exact Match Modes**: 
+  - **Partial Search**: `fernando` -> matches `Fernando`, `Vicko Fernando`, etc. (`ilike.*query*`)
+  - **Exact Search**: `'fernando'` or `"fernando"` -> matches only exact name `Fernando` (`ilike.query`)
 - 📅 **Smart Date Grouping**: Automatically combines multiple project assignments on the same day into a single clean line.
 - 🌐 **Indonesian Localization**: Strict UTC date parsing preventing timezone shifting (`Senin, 3 Agustus 2026`).
 - 🛠️ **Local Testing Utilities**: Built-in dev server (`npm run dev`) and CLI test runner (`npm run test:local <name>`).
