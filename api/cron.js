@@ -1,8 +1,8 @@
 /**
- * Vercel Cron Job Handler for Flexible Schedule Reminders
+ * Vercel Cron Job Handler for Daily Schedule Reminders
  * Endpoint: /api/cron
  *
- * Triggered automatically by Vercel Cron every hour (0 * * * *)
+ * Triggered automatically by Vercel Cron once per day at 11:00 UTC (18:00 WIB)
  */
 
 // --- Redis REST Helper ---
@@ -164,7 +164,7 @@ function formatScheduleList(userQuery, schedules) {
     return `${group.employeeName} - ${projectsStr} | ${formattedDate}`;
   });
 
-  return `⏰ Schedule Reminder for ${userQuery}:\n${lines.join('\n')}`;
+  return `⏰ Daily Schedule Reminder for ${userQuery}:\n${lines.join('\n')}`;
 }
 
 async function sendTelegramMessage(chatId, text) {
@@ -199,15 +199,7 @@ async function handler(req, res) {
     };
   }
 
-  const now = new Date();
-  // WIB is UTC+7
-  const wibTime = new Date(now.getTime() + (7 * 60 * 60 * 1000));
-  const currentWibHour = String(wibTime.getUTCHours()).padStart(2, '0');
-
-  const daysID = ['minggu', 'senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu'];
-  const currentWibDayName = daysID[wibTime.getUTCDay()];
-
-  console.log(`⏰ Cron Running [WIB Time: ${currentWibHour}:00 WIB, Day: ${currentWibDayName}]`);
+  console.log('⏰ Running Daily 18:00 WIB Cron Job Execution...');
 
   try {
     const chatIds = await redisCommand('SMEMBERS', 'reminders_list');
@@ -226,18 +218,9 @@ async function handler(req, res) {
 
         const reminder = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
         const name = reminder?.name;
-        const timeStr = reminder?.time || '08:00';
-        const freq = (reminder?.freq || 'daily').toLowerCase();
 
-        // Extract hour from HH:mm
-        const reminderHour = timeStr.split(':')[0].padStart(2, '0');
-
-        const isHourMatch = reminderHour === currentWibHour;
-        const isFreqMatch = freq === 'daily' || freq === currentWibDayName;
-
-        console.log(`Checking chat ${chatId} (${name}): time=${timeStr}, freq=${freq} -> HourMatch=${isHourMatch}, FreqMatch=${isFreqMatch}`);
-
-        if (isHourMatch && isFreqMatch && name) {
+        if (name) {
+          console.log(`Processing daily reminder for chat ${chatId} (${name})`);
           const schedules = await fetchSchedules(name);
           const replyMessage = formatScheduleList(name, schedules);
           await sendTelegramMessage(chatId, replyMessage);
@@ -248,7 +231,7 @@ async function handler(req, res) {
       }
     }
 
-    console.log(`⏰ Cron Job completed. Processed ${processedCount} reminders.`);
+    console.log(`⏰ Daily 18:00 WIB Cron Job completed. Processed ${processedCount} reminders.`);
     return res.status(200).json({ ok: true, processedReminders: processedCount });
   } catch (error) {
     console.error('Unhandled Cron error:', error);

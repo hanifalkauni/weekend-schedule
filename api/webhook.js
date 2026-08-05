@@ -227,83 +227,6 @@ function formatScheduleList(userQuery, schedules) {
   return `Schedule Found For ${userQuery}:\n${lines.join('\n')}`;
 }
 
-/**
- * Parses flexible reminder inputs (Name, Time, Frequency/Day).
- * Examples:
- *  "hanif 13:20" -> { name: "hanif", time: "13:20", freq: "daily" }
- *  "'Fernando' 13:20" -> { name: "'Fernando'", time: "13:20", freq: "daily" }
- *  "Hanif 08:00 senin" -> { name: "Hanif", time: "08:00", freq: "senin" }
- *  "'Fernando' 09:00 jumat" -> { name: "'Fernando'", time: "09:00", freq: "jumat" }
- */
-function parseReminderInput(inputText) {
-  let time = '08:00';
-  let freq = 'daily';
-  let input = inputText.trim();
-
-  const VALID_DAYS = ['daily', 'setiap hari', 'senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu', 'minggu', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
-
-  // Check if input has quoted name at the start e.g. 'Fernando' 13:20
-  const quotedMatch = input.match(/^(['"][^'"]+['"])\s*(.*)$/);
-  let name = '';
-  let tokens = [];
-
-  if (quotedMatch) {
-    name = quotedMatch[1].trim();
-    tokens = quotedMatch[2] ? quotedMatch[2].trim().split(/\s+/) : [];
-    
-    for (const tok of tokens) {
-      if (!tok) continue;
-      const tokLower = tok.toLowerCase();
-      const timeRegex = /^([0-1]?[0-9]|2[0-3]):([0-5][0-9])$/;
-
-      if (VALID_DAYS.includes(tokLower)) {
-        let day = tokLower;
-        if (day === 'setiap hari') day = 'daily';
-        const dayMap = {
-          monday: 'senin', tuesday: 'selasa', wednesday: 'rabu',
-          thursday: 'kamis', friday: 'jumat', saturday: 'sabtu', sunday: 'minggu'
-        };
-        freq = dayMap[day] || day;
-      } else if (timeRegex.test(tok)) {
-        const match = tok.match(timeRegex);
-        const hour = match[1].padStart(2, '0');
-        const min = match[2];
-        time = `${hour}:${min}`;
-      }
-    }
-  } else {
-    tokens = input.split(/\s+/);
-
-    // Check if last token is day/freq
-    const lastTokenLower = tokens[tokens.length - 1]?.toLowerCase();
-    if (tokens.length >= 2 && VALID_DAYS.includes(lastTokenLower)) {
-      let day = lastTokenLower;
-      if (day === 'setiap hari') day = 'daily';
-      const dayMap = {
-        monday: 'senin', tuesday: 'selasa', wednesday: 'rabu',
-        thursday: 'kamis', friday: 'jumat', saturday: 'sabtu', sunday: 'minggu'
-      };
-      freq = dayMap[day] || day;
-      tokens.pop();
-    }
-
-    // Check if current last token is time HH:mm
-    const potentialTime = tokens[tokens.length - 1];
-    const timeRegex = /^([0-1]?[0-9]|2[0-3]):([0-5][0-9])$/;
-    if (tokens.length >= 2 && timeRegex.test(potentialTime)) {
-      const match = potentialTime.match(timeRegex);
-      const hour = match[1].padStart(2, '0');
-      const min = match[2];
-      time = `${hour}:${min}`;
-      tokens.pop();
-    }
-
-    name = tokens.join(' ').trim();
-  }
-
-  return { name, time, freq };
-}
-
 // --- Main Handler ---
 
 async function handler(req, res) {
@@ -372,16 +295,14 @@ async function handler(req, res) {
           const rawData = await redisCommand('GET', `reminder:${chatId}`);
           if (rawData) {
             const reminder = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
-            const timeStr = reminder.time || '08:00';
-            const freqStr = reminder.freq === 'daily' ? 'Setiap Hari (Daily)' : `Setiap hari ${reminder.freq.toUpperCase()}`;
             await sendTelegramMessage(
               chatId,
-              `⏰ Active Reminder:\n\n- Nama: '${reminder.name}'\n- Jam: ${timeStr} WIB\n- Frekuensi: ${freqStr}`
+              `⏰ Active Reminder:\n\n- Nama: ${reminder.name}\n- Jadwal: Setiap Hari jam 18:00 WIB`
             );
           } else {
             await sendTelegramMessage(
               chatId,
-              `❌ You have no active reminders.\n\nTo set a custom reminder, type:\n/remind <Nama> [Jam] [Hari]\n\nExamples:\n- /remind Hanif\n- /remind Hanif 07:30\n- /remind Hanif 08:00 senin\n- /remind 'Fernando' 09:00 jumat`
+              `❌ You have no active reminders.\n\nTo set a daily 18:00 WIB reminder, type:\n/remind <Nama>\n\nExamples:\n- /remind Hanif\n- /remind 'Fernando'`
             );
           }
           return res.status(200).json({ ok: true });
@@ -391,40 +312,31 @@ async function handler(req, res) {
           // Remove active reminder
           await redisCommand('DEL', `reminder:${chatId}`);
           await redisCommand('SREM', 'reminders_list', String(chatId));
-          await sendTelegramMessage(chatId, `🛑 Your schedule reminder has been turned off.`);
+          await sendTelegramMessage(chatId, `🛑 Your daily schedule reminder has been turned off.`);
           return res.status(200).json({ ok: true });
         }
 
-        // Parse user reminder configuration
-        const { name, time, freq } = parseReminderInput(rawInput);
-
-        if (!name) {
-          await sendTelegramMessage(chatId, `❌ Please specify a valid name for reminder.\nExample: /remind Hanif 08:00 senin`);
-          return res.status(200).json({ ok: true });
-        }
+        // Set reminder for specified name
+        const nameToRemind = rawInput;
 
         const reminderPayload = JSON.stringify({
           chatId: String(chatId),
-          name: name,
-          time: time,
-          freq: freq,
+          name: nameToRemind,
           createdAt: new Date().toISOString()
         });
 
         await redisCommand('SET', `reminder:${chatId}`, reminderPayload);
         await redisCommand('SADD', 'reminders_list', String(chatId));
 
-        const freqDisplay = freq === 'daily' ? 'setiap hari' : `setiap hari ${freq.toUpperCase()}`;
-
         await sendTelegramMessage(
           chatId,
-          `✅ Reminder set successfully!\n\n- Nama Karyawan: '${name}'\n- Jam Reminder: ${time} WIB\n- Jadwal: ${freqDisplay}\n\nPerintah:\n- /remind status (Cek status)\n- /remind off (Matikan reminder)`
+          `✅ Reminder set successfully!\n\n- Nama Karyawan: ${nameToRemind}\n- Jadwal Reminder: Setiap Hari jam 18:00 WIB\n\nPerintah:\n- /remind status (Cek status)\n- /remind off (Matikan reminder)`
         );
         return res.status(200).json({ ok: true });
       }
 
       // Default slash command help
-      const commandResponse = "Please type your name directly without any slashes to search for your schedule. Example: Hanif\n\nOr set a custom reminder:\n/remind <Nama> [Jam] [Hari]\nExample: /remind Hanif 08:00 senin";
+      const commandResponse = "Please type your name directly without any slashes to search for your schedule. Example: Hanif\n\nOr set a daily reminder:\n/remind <Nama> (Example: /remind Hanif)";
       await sendTelegramMessage(chatId, commandResponse);
       return res.status(200).json({ ok: true });
     }
