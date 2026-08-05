@@ -184,6 +184,7 @@ async function fetchSchedules(userQuery) {
 
 /**
  * Formats schedule list into Telegram response text.
+ * Groups multiple projects on the same date for the same employee into a single row.
  * @param {string} userQuery
  * @param {Array} schedules
  * @returns {string}
@@ -193,14 +194,36 @@ function formatScheduleList(userQuery, schedules) {
     return `Sorry, no schedule found for '${userQuery}'.`;
   }
 
-  const lines = schedules.map(item => {
+  // Group schedules by key: `${employeeName}___${date}`
+  const groupedMap = new Map();
+
+  for (const item of schedules) {
     const employeeName = Array.isArray(item.employees)
       ? item.employees[0]?.name
       : (item.employees?.name || 'Unknown');
-    const projectName = item.project_name || 'N/A';
-    const formattedDate = formatDateID(item.date);
+    const date = item.date;
+    const projectName = item.project_name ? item.project_name.trim() : 'N/A';
 
-    return `${employeeName} - ${projectName} | ${formattedDate}`;
+    const key = `${employeeName}___${date}`;
+
+    if (!groupedMap.has(key)) {
+      groupedMap.set(key, {
+        employeeName,
+        date,
+        projects: []
+      });
+    }
+
+    const group = groupedMap.get(key);
+    if (!group.projects.includes(projectName)) {
+      group.projects.push(projectName);
+    }
+  }
+
+  const lines = Array.from(groupedMap.values()).map(group => {
+    const projectsStr = group.projects.join(', ');
+    const formattedDate = formatDateID(group.date);
+    return `${group.employeeName} - ${projectsStr} | ${formattedDate}`;
   });
 
   return `Schedule Found For ${userQuery}:\n${lines.join('\n')}`;
