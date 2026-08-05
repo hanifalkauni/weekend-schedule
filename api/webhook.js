@@ -164,7 +164,7 @@ function formatScheduleList(userQuery, schedules) {
 
 // --- Main Handler ---
 
-module.exports = async function handler(req, res) {
+async function handler(req, res) {
   try {
     // Basic health check for GET requests
     if (req.method === 'GET') {
@@ -176,7 +176,7 @@ module.exports = async function handler(req, res) {
     }
 
     // Safely parse body if sent as string
-    const update = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
+    const update = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
     const message = update?.message || update?.edited_message;
 
     if (!message || !message.chat || !message.chat.id) {
@@ -213,4 +213,8 @@ module.exports = async function handler(req, res) {
     // Always return HTTP 200 to Telegram to prevent retries
     return res.status(200).json({ ok: false, error: error.message });
   }
-};
+}
+
+module.exports = handler;
+module.exports.default = handler;
+
