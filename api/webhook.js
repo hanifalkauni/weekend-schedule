@@ -7,6 +7,46 @@
 // --- Helper Functions ---
 
 /**
+ * Helper to call Upstash Redis / Vercel KV REST API using native fetch.
+ * @param {string} command 
+ * @param {...any} args 
+ */
+async function redisCommand(command, ...args) {
+  const url = process.env.STORAGE_REST_API_URL ||
+              process.env.UPSTASH_REDIS_REST_URL ||
+              process.env.KV_REST_API_URL;
+
+  const token = process.env.STORAGE_REST_API_TOKEN ||
+                process.env.UPSTASH_REDIS_REST_TOKEN ||
+                process.env.KV_REST_API_TOKEN;
+
+  if (!url || !token) {
+    console.error('KV / Upstash Redis environment variables are missing.');
+    return null;
+  }
+
+  const endpoint = url.endsWith('/') ? url : `${url}/`;
+
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${token}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify([command, ...args])
+  });
+
+  if (!response.ok) {
+    const err = await response.text();
+    console.error(`Upstash Redis Error [${response.status}]:`, err);
+    return null;
+  }
+
+  const data = await response.json();
+  return data.result;
+}
+
+/**
  * Calculates Monday of the current week (UTC).
  * @param {Date} [d=new Date()]
  * @returns {Date}
@@ -296,9 +336,54 @@ async function handler(req, res) {
       return res.status(200).json({ ok: true, message: 'Empty message text' });
     }
 
-    // Case 1: Command (e.g. /start, /help)
+    // Case 1: Command (e.g. /start, /remind, /help)
     if (text.startsWith('/')) {
-      const commandResponse = "Please type your name directly without any slashes to search for your schedule. Example: Hanif";
+      const lowerText = text.toLowerCase();
+
+      // Handle /remind commands
+      if (lowerText.startsWith('/remind') || lowerText.startsWith('/reminder')) {
+        const parts = text.split(' ').slice(1).join(' ').trim();
+
+        if (!parts || parts.toLowerCase() === 'status' || parts.toLowerCase() === 'my') {
+          // Check active reminder status
+          const rawData = await redisCommand('GET', `reminder:${chatId}`);
+          if (rawData) {
+            const reminder = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
+            await sendTelegramMessage(chatId, `⏰ Active Reminder: You are currently receiving daily schedule reminders for '${reminder.name}' every morning at 08:00 WIB.`);
+          } else {
+            await sendTelegramMessage(chatId, `❌ You have no active reminders.\n\nTo set a daily reminder, type:\n/remind YourName\nExample: /remind Hanif`);
+          }
+          return res.status(200).json({ ok: true });
+        }
+
+        if (parts.toLowerCase() === 'off' || parts.toLowerCase() === 'stop' || parts.toLowerCase() === 'delete') {
+          // Remove active reminder
+          await redisCommand('DEL', `reminder:${chatId}`);
+          await redisCommand('SREM', 'reminders_list', String(chatId));
+          await sendTelegramMessage(chatId, `🛑 Your daily schedule reminder has been turned off.`);
+          return res.status(200).json({ ok: true });
+        }
+
+        // Set reminder for specified name
+        const nameToRemind = parts;
+        const reminderPayload = JSON.stringify({
+          chatId: String(chatId),
+          name: nameToRemind,
+          createdAt: new Date().toISOString()
+        });
+
+        await redisCommand('SET', `reminder:${chatId}`, reminderPayload);
+        await redisCommand('SADD', 'reminders_list', String(chatId));
+
+        await sendTelegramMessage(
+          chatId,
+          `✅ Reminder set successfully!\n\nYou will automatically receive daily schedule updates for '${nameToRemind}' every morning at 08:00 WIB.\n\nCommands:\n- /remind status (Check status)\n- /remind off (Turn off reminder)`
+        );
+        return res.status(200).json({ ok: true });
+      }
+
+      // Default slash command help
+      const commandResponse = "Please type your name directly without any slashes to search for your schedule. Example: Hanif\n\nOr set a daily reminder:\n/remind YourName (Example: /remind Hanif)";
       await sendTelegramMessage(chatId, commandResponse);
       return res.status(200).json({ ok: true });
     }
@@ -323,5 +408,3 @@ async function handler(req, res) {
 
 module.exports = handler;
 module.exports.default = handler;
-
-
