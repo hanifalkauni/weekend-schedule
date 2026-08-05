@@ -9,9 +9,11 @@ const { fetchSchedules, fetchSchedulesByProject, fetchSchedulesByDateRange } = r
 const {
   getRequestBody,
   sendTelegramMessage,
+  sendTelegramDocument,
   formatScheduleList,
   formatScheduleListWithHeader,
-  fetchCombinedWatchlistSchedules
+  fetchCombinedWatchlistSchedules,
+  generateIcsCalendar
 } = require('../lib/telegram');
 
 const HELP_MESSAGE = 
@@ -37,7 +39,11 @@ const HELP_MESSAGE =
 • /watchlist : Tampilkan jadwal gabungan tim di watchlist
 • /watch off : Hapus daftar watchlist
 
-📌 5. Reminder Otomatis Harian (18:00 WIB)
+📌 5. Export ke Google / Apple Calendar (.ics)
+• /export <Nama> : Unduh file kalender (.ics) jadwal proyek
+  Contoh: /export Hanif atau /export 'Fernando'
+
+📌 6. Reminder Otomatis Harian (18:00 WIB)
 • /remind <Nama> : Berlangganan jadwal harian jam 18:00 WIB
   Contoh: /remind Hanif
 • /remind status : Cek status reminder aktif
@@ -82,7 +88,7 @@ async function handler(req, res) {
         return res.status(200).json({ ok: true });
       }
 
-      // /today, /hariini
+      // Feature 1: /today, /hariini
       if (lowerText === '/today' || lowerText === '/hariini') {
         const nowWib = getWibDate();
         const todayISO = formatDateISO(nowWib);
@@ -99,7 +105,7 @@ async function handler(req, res) {
         return res.status(200).json({ ok: true });
       }
 
-      // /tomorrow, /besok
+      // Feature 1: /tomorrow, /besok
       if (lowerText === '/tomorrow' || lowerText === '/besok') {
         const tomWib = getWibDate();
         tomWib.setUTCDate(tomWib.getUTCDate() + 1);
@@ -117,7 +123,7 @@ async function handler(req, res) {
         return res.status(200).json({ ok: true });
       }
 
-      // /weekend, /akhirpekan
+      // Feature 1: /weekend, /akhirpekan
       if (lowerText === '/weekend' || lowerText === '/akhirpekan') {
         const monday = getMondayOfCurrentWeek();
         const saturday = new Date(monday);
@@ -139,7 +145,7 @@ async function handler(req, res) {
         return res.status(200).json({ ok: true });
       }
 
-      // /thisweek, /mingguini
+      // Feature 1: /thisweek, /mingguini
       if (lowerText === '/thisweek' || lowerText === '/mingguini') {
         const monday = getMondayOfCurrentWeek();
         const sunday = new Date(monday);
@@ -159,7 +165,7 @@ async function handler(req, res) {
         return res.status(200).json({ ok: true });
       }
 
-      // /project, /proyek
+      // Feature 2: /project, /proyek
       if (lowerText.startsWith('/project') || lowerText.startsWith('/proyek')) {
         const rawQuery = text.split(' ').slice(1).join(' ').trim();
         if (!rawQuery) {
@@ -182,7 +188,7 @@ async function handler(req, res) {
         return res.status(200).json({ ok: true });
       }
 
-      // /watch, /watchlist, /pantau
+      // Feature 3: /watch, /watchlist, /pantau
       if (lowerText.startsWith('/watch') || lowerText.startsWith('/watchlist') || lowerText.startsWith('/pantau')) {
         const rawInput = text.split(' ').slice(1).join(' ').trim();
 
@@ -223,6 +229,31 @@ async function handler(req, res) {
           chatId,
           `👥 Watchlist updated successfully!\n\nYou are now watching ${names.length} team members: ${names.join(', ')}.\n\nCommands:\n- /watchlist (View combined schedules)\n- /watch off (Clear watchlist)`
         );
+        return res.status(200).json({ ok: true });
+      }
+
+      // Feature 5: /export, /ical, /kalender
+      if (lowerText.startsWith('/export') || lowerText.startsWith('/ical') || lowerText.startsWith('/kalender')) {
+        const rawQuery = text.split(' ').slice(1).join(' ').trim();
+        if (!rawQuery) {
+          await sendTelegramMessage(chatId, `📅 Please specify a name to export calendar.\nExample: /export Hanif or /export 'Fernando'`);
+          return res.status(200).json({ ok: true });
+        }
+
+        try {
+          const schedules = await fetchSchedules(rawQuery);
+          if (!schedules || schedules.length === 0) {
+            await sendTelegramMessage(chatId, `📅 No schedules found for '${rawQuery}' to export.`);
+          } else {
+            const cleanFilename = rawQuery.replace(/[^a-zA-Z0-9]/g, '_');
+            const icsContent = generateIcsCalendar(rawQuery, schedules);
+            const caption = `📅 File Kalender (.ics) Jadwal Proyek '${rawQuery}'.\n\nTekan file di bawah ini untuk mengimpor langsung ke Google Calendar atau Apple Calendar! 🗓️`;
+            await sendTelegramDocument(chatId, `Jadwal_${cleanFilename}.ics`, icsContent, caption);
+          }
+        } catch (err) {
+          console.error('Error in /export command:', err);
+          await sendTelegramMessage(chatId, `Sorry, an error occurred while exporting calendar for '${rawQuery}'.`);
+        }
         return res.status(200).json({ ok: true });
       }
 
