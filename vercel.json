@@ -6,8 +6,20 @@
       "destination": "/app.html"
     },
     {
+      "source": "/api/schedules",
+      "destination": "/api/schedules.js"
+    },
+    {
+      "source": "/api/cron",
+      "destination": "/api/cron.js"
+    },
+    {
+      "source": "/api/webhook",
+      "destination": "/api/webhook.js"
+    },
+    {
       "source": "/",
-      "destination": "/api/webhook"
+      "destination": "/api/webhook.js"
     }
   ],
   "crons": [
