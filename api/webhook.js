@@ -54,7 +54,7 @@ const MINI_APP_BUTTON = {
     [
       {
         text: '🚀 Buka Schedule App (Mini App)',
-        web_app: { url: 'https://weekend-schedule-psi.vercel.app/app' }
+        web_app: { url: 'https://weekend-schedule-psi.vercel.app/app?v=3' }
       }
     ]
   ]
