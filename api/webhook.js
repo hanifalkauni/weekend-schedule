@@ -70,6 +70,44 @@ function formatDateID(dateStr) {
 }
 
 /**
+ * Helper to parse request body from stream or existing req.body in Vercel.
+ * @param {import('http').IncomingMessage} req 
+ * @returns {Promise<Object>}
+ */
+async function getRequestBody(req) {
+  if (req.body !== undefined && req.body !== null) {
+    if (typeof req.body === 'string') {
+      try {
+        return JSON.parse(req.body);
+      } catch (e) {
+        return {};
+      }
+    }
+    return req.body;
+  }
+
+  return new Promise((resolve) => {
+    let data = '';
+    req.on('data', chunk => {
+      data += chunk;
+    });
+    req.on('end', () => {
+      if (!data) return resolve({});
+      try {
+        resolve(JSON.parse(data));
+      } catch (e) {
+        console.error('Failed to parse body JSON:', e, data);
+        resolve({});
+      }
+    });
+    req.on('error', err => {
+      console.error('Error reading request stream:', err);
+      resolve({});
+    });
+  });
+}
+
+/**
  * Sends a message to Telegram Chat via Bot API.
  * @param {number|string} chatId
  * @param {string} text
@@ -81,6 +119,7 @@ async function sendTelegramMessage(chatId, text) {
     return;
   }
 
+  console.log(`Sending Telegram message to chat ${chatId}: "${text.substring(0, 50)}..."`);
   const url = `https://api.telegram.org/bot${botToken}/sendMessage`;
   const response = await fetch(url, {
     method: 'POST',
@@ -94,6 +133,8 @@ async function sendTelegramMessage(chatId, text) {
   if (!response.ok) {
     const errText = await response.text();
     console.error(`Telegram API Error [${response.status}]:`, errText);
+  } else {
+    console.log(`Telegram message successfully sent to ${chatId}`);
   }
 }
 
@@ -122,6 +163,8 @@ async function fetchSchedules(userQuery) {
 
   const queryUrl = `${supabaseUrl}/rest/v1/schedules?select=${selectParam}&date=gte.${startDate}&date=lte.${endDate}&employees.name=ilike.${ilikeParam}&order=date.asc`;
 
+  console.log(`Fetching Supabase schedules with URL: ${queryUrl}`);
+
   const response = await fetch(queryUrl, {
     method: 'GET',
     headers: {
@@ -142,6 +185,7 @@ async function fetchSchedules(userQuery) {
 /**
  * Formats schedule list into Telegram response text.
  * @param {string} userQuery
+ * @param {Array} schedules
  * @returns {string}
  */
 function formatScheduleList(userQuery, schedules) {
@@ -202,11 +246,14 @@ async function handler(req, res) {
       return res.status(405).json({ error: 'Method Not Allowed' });
     }
 
-    // Safely parse body if sent as string
-    const update = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
+    // Read and parse request body from stream if necessary
+    const update = await getRequestBody(req);
+    console.log('Incoming Telegram Update:', JSON.stringify(update));
+
     const message = update?.message || update?.edited_message;
 
     if (!message || !message.chat || !message.chat.id) {
+      console.log('No valid chat message found in update payload.');
       return res.status(200).json({ ok: true, message: 'No valid message received' });
     }
 
@@ -244,4 +291,5 @@ async function handler(req, res) {
 
 module.exports = handler;
 module.exports.default = handler;
+
 
