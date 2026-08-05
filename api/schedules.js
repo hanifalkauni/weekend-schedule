@@ -71,7 +71,7 @@ async function handler(req, res) {
     return res.status(200).json({ ok: true, data });
   } catch (err) {
     console.error('Error in /api/schedules:', err);
-    return res.status(500).json({ ok: false, error: err.message });
+    return res.status(500).json({ ok: false, error: err.message || String(err), details: String(err.stack || '') });
   }
 }
 

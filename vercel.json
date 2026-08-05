@@ -2,18 +2,6 @@
   "version": 2,
   "rewrites": [
     {
-      "source": "/api/schedules",
-      "destination": "/api/schedules"
-    },
-    {
-      "source": "/api/cron",
-      "destination": "/api/cron"
-    },
-    {
-      "source": "/api/webhook",
-      "destination": "/api/webhook"
-    },
-    {
       "source": "/app",
       "destination": "/app.html"
     },
