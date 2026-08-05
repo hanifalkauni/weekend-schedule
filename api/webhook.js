@@ -193,6 +193,58 @@ async function fetchSchedules(userQuery) {
 }
 
 /**
+ * Queries Supabase REST API for schedule records matching project_name within the date window.
+ * @param {string} projectQuery
+ * @returns {Promise<Array>}
+ */
+async function fetchSchedulesByProject(projectQuery) {
+  const supabaseUrl = process.env.SUPABASE_URL;
+  const supabaseApiKey = process.env.SUPABASE_API_KEY;
+  const supabaseAuth = process.env.SUPABASE_AUTHORIZATION_KEY || (supabaseApiKey ? `Bearer ${supabaseApiKey}` : '');
+
+  if (!supabaseUrl || !supabaseApiKey) {
+    throw new Error('Supabase environment variables are missing.');
+  }
+
+  const isExactMatch = projectQuery.length >= 2 && (
+    (projectQuery.startsWith("'") && projectQuery.endsWith("'")) ||
+    (projectQuery.startsWith('"') && projectQuery.endsWith('"'))
+  );
+
+  const cleanQuery = isExactMatch ? projectQuery.slice(1, -1).trim() : projectQuery.trim();
+  const ilikePattern = isExactMatch ? cleanQuery : `*${cleanQuery}*`;
+
+  const monday = getMondayOfCurrentWeek();
+  const sundayFourWeeks = getSundayFourWeeksAhead(monday);
+
+  const startDate = formatDateISO(monday);
+  const endDate = formatDateISO(sundayFourWeeks);
+
+  const selectParam = encodeURIComponent('date,employee_nik,project_name,employees!inner(name)');
+  const ilikeParam = encodeURIComponent(ilikePattern);
+
+  const queryUrl = `${supabaseUrl}/rest/v1/schedules?select=${selectParam}&date=gte.${startDate}&date=lte.${endDate}&project_name=ilike.${ilikeParam}&order=date.asc`;
+
+  console.log(`Fetching Supabase schedules by project (exactMatch=${isExactMatch}) with URL: ${queryUrl}`);
+
+  const response = await fetch(queryUrl, {
+    method: 'GET',
+    headers: {
+      'apikey': supabaseApiKey,
+      'Authorization': supabaseAuth,
+      'Content-Type': 'application/json'
+    }
+  });
+
+  if (!response.ok) {
+    const errorBody = await response.text();
+    throw new Error(`Supabase REST API Error [${response.status}]: ${errorBody}`);
+  }
+
+  return await response.json();
+}
+
+/**
  * Queries Supabase REST API for schedules within a specific date range or exact date.
  * @param {string} startDateISO YYYY-MM-DD
  * @param {string} [endDateISO] YYYY-MM-DD (optional)
@@ -312,6 +364,35 @@ function formatScheduleListWithHeader(headerText, schedules, showDate = true) {
   return `${headerText}\n${lines.join('\n')}`;
 }
 
+/**
+ * Fetches schedules for multiple names and returns a combined formatted response string.
+ * @param {Array<string>} names 
+ * @returns {Promise<string>}
+ */
+async function fetchCombinedWatchlistSchedules(names) {
+  let combinedSchedules = [];
+
+  for (const name of names) {
+    try {
+      const results = await fetchSchedules(name);
+      if (Array.isArray(results)) {
+        combinedSchedules.push(...results);
+      }
+    } catch (err) {
+      console.error(`Error fetching schedule for watchlist name '${name}':`, err);
+    }
+  }
+
+  if (combinedSchedules.length === 0) {
+    return `👥 No schedules found for watched members: ${names.join(', ')}.`;
+  }
+
+  // Sort by date ascending
+  combinedSchedules.sort((a, b) => (a.date > b.date ? 1 : -1));
+
+  return formatScheduleListWithHeader(`👥 Watchlist Combined Schedules (${names.join(', ')}):`, combinedSchedules, true);
+}
+
 // --- Main Handler ---
 
 async function handler(req, res) {
@@ -367,11 +448,11 @@ async function handler(req, res) {
       return res.status(200).json({ ok: true, message: 'Empty message text' });
     }
 
-    // Case 1: Command (e.g. /start, /remind, /today, /tomorrow, /weekend, /thisweek)
+    // Case 1: Command (e.g. /start, /remind, /today, /tomorrow, /weekend, /thisweek, /project, /watch)
     if (text.startsWith('/')) {
       const lowerText = text.toLowerCase();
 
-      // Handle /today or /hariini
+      // Feature 1: Handle /today or /hariini
       if (lowerText === '/today' || lowerText === '/hariini') {
         const nowWib = getWibDate();
         const todayISO = formatDateISO(nowWib);
@@ -388,7 +469,7 @@ async function handler(req, res) {
         return res.status(200).json({ ok: true });
       }
 
-      // Handle /tomorrow or /besok
+      // Feature 1: Handle /tomorrow or /besok
       if (lowerText === '/tomorrow' || lowerText === '/besok') {
         const tomWib = getWibDate();
         tomWib.setUTCDate(tomWib.getUTCDate() + 1);
@@ -406,7 +487,7 @@ async function handler(req, res) {
         return res.status(200).json({ ok: true });
       }
 
-      // Handle /weekend or /akhirpekan
+      // Feature 1: Handle /weekend or /akhirpekan
       if (lowerText === '/weekend' || lowerText === '/akhirpekan') {
         const monday = getMondayOfCurrentWeek();
         const saturday = new Date(monday);
@@ -428,7 +509,7 @@ async function handler(req, res) {
         return res.status(200).json({ ok: true });
       }
 
-      // Handle /thisweek or /mingguini
+      // Feature 1: Handle /thisweek or /mingguini
       if (lowerText === '/thisweek' || lowerText === '/mingguini') {
         const monday = getMondayOfCurrentWeek();
         const sunday = new Date(monday);
@@ -448,6 +529,75 @@ async function handler(req, res) {
         return res.status(200).json({ ok: true });
       }
 
+      // Feature 2: Handle /project or /proyek command
+      if (lowerText.startsWith('/project') || lowerText.startsWith('/proyek')) {
+        const rawQuery = text.split(' ').slice(1).join(' ').trim();
+        if (!rawQuery) {
+          await sendTelegramMessage(chatId, `📊 Please specify a project name.\nExample: /project PASGAR or /project 'CITA 2'`);
+          return res.status(200).json({ ok: true });
+        }
+
+        try {
+          const schedules = await fetchSchedulesByProject(rawQuery);
+          if (!schedules || schedules.length === 0) {
+            await sendTelegramMessage(chatId, `📊 No schedules found for Project '${rawQuery}'.`);
+          } else {
+            const reply = formatScheduleListWithHeader(`📊 Schedules For Project '${rawQuery}':`, schedules, true);
+            await sendTelegramMessage(chatId, reply);
+          }
+        } catch (err) {
+          console.error('Error in /project command:', err);
+          await sendTelegramMessage(chatId, `Sorry, an error occurred while searching project '${rawQuery}'.`);
+        }
+        return res.status(200).json({ ok: true });
+      }
+
+      // Feature 3: Handle /watch and /watchlist commands
+      if (lowerText.startsWith('/watch') || lowerText.startsWith('/watchlist') || lowerText.startsWith('/pantau')) {
+        const rawInput = text.split(' ').slice(1).join(' ').trim();
+
+        if (lowerText === '/watchlist' || !rawInput || rawInput.toLowerCase() === 'status' || rawInput.toLowerCase() === 'my') {
+          // Fetch watchlist from Redis
+          const rawData = await redisCommand('GET', `watchlist:${chatId}`);
+          let names = [];
+          if (rawData) {
+            names = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
+          }
+
+          if (!names || !Array.isArray(names) || names.length === 0) {
+            await sendTelegramMessage(
+              chatId,
+              `👥 Your team watchlist is empty.\n\nTo add team members to your watchlist, type:\n/watch Nama1, Nama2, Nama3\nExample: /watch Naufal, Reza, Hanif`
+            );
+          } else {
+            const combinedMsg = await fetchCombinedWatchlistSchedules(names);
+            await sendTelegramMessage(chatId, combinedMsg);
+          }
+          return res.status(200).json({ ok: true });
+        }
+
+        if (rawInput.toLowerCase() === 'off' || rawInput.toLowerCase() === 'clear' || rawInput.toLowerCase() === 'stop') {
+          await redisCommand('DEL', `watchlist:${chatId}`);
+          await sendTelegramMessage(chatId, `🛑 Your team watchlist has been cleared.`);
+          return res.status(200).json({ ok: true });
+        }
+
+        // Parse comma-separated names
+        const names = rawInput.split(',').map(n => n.trim()).filter(n => n.length > 0);
+        if (names.length === 0) {
+          await sendTelegramMessage(chatId, `❌ Please specify valid names separated by comma.\nExample: /watch Naufal, Reza, Hanif`);
+          return res.status(200).json({ ok: true });
+        }
+
+        await redisCommand('SET', `watchlist:${chatId}`, JSON.stringify(names));
+
+        await sendTelegramMessage(
+          chatId,
+          `👥 Watchlist updated successfully!\n\nYou are now watching ${names.length} team members: ${names.join(', ')}.\n\nCommands:\n- /watchlist (View combined schedules)\n- /watch off (Clear watchlist)`
+        );
+        return res.status(200).json({ ok: true });
+      }
+
       // Handle /remind commands
       if (lowerText.startsWith('/remind') || lowerText.startsWith('/reminder')) {
         const rawInput = text.split(' ').slice(1).join(' ').trim();
@@ -459,7 +609,7 @@ async function handler(req, res) {
             const reminder = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
             await sendTelegramMessage(
               chatId,
-              `⏰ Active Reminder:\n\n- Nama: ${reminder.name}\n- Jadwal: Setiap Hari jam 18:00 WIB`
+              `⏰ Active Reminder:\n\n- Target: ${reminder.name}\n- Jadwal: Setiap Hari jam 18:00 WIB`
             );
           } else {
             await sendTelegramMessage(
@@ -492,13 +642,13 @@ async function handler(req, res) {
 
         await sendTelegramMessage(
           chatId,
-          `✅ Reminder set successfully!\n\n- Nama Karyawan: ${nameToRemind}\n- Jadwal Reminder: Setiap Hari jam 18:00 WIB\n\nPerintah:\n- /remind status (Cek status)\n- /remind off (Matikan reminder)`
+          `✅ Reminder set successfully!\n\n- Target: ${nameToRemind}\n- Jadwal Reminder: Setiap Hari jam 18:00 WIB\n\nPerintah:\n- /remind status (Cek status)\n- /remind off (Matikan reminder)`
         );
         return res.status(200).json({ ok: true });
       }
 
       // Default slash command help
-      const commandResponse = "📌 Available Commands:\n- Type your name (e.g. Hanif)\n- /today (Jadwal Hari Ini)\n- /tomorrow (Jadwal Besok)\n- /weekend (Jadwal Akhir Pekan)\n- /thisweek (Jadwal Minggu Ini)\n- /remind <Nama> (Set Reminder 18:00 WIB)";
+      const commandResponse = "📌 Available Commands:\n- Type employee name (e.g. Hanif)\n- /today (Jadwal Hari Ini)\n- /tomorrow (Jadwal Besok)\n- /weekend (Jadwal Akhir Pekan)\n- /thisweek (Jadwal Minggu Ini)\n- /project <NamaProject> (Cari Jadwal Proyek)\n- /watch Nama1, Nama2 (Pantau Banyak Nama)\n- /watchlist (Cek Jadwal Watchlist)\n- /remind <Nama> (Set Reminder 18:00 WIB)";
       await sendTelegramMessage(chatId, commandResponse);
       return res.status(200).json({ ok: true });
     }

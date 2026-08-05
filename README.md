@@ -16,6 +16,8 @@ A serverless Node.js Telegram Bot deployed on **Vercel** that fetches bi-weekly 
   - `/tomorrow` or `besok`: Schedules for Tomorrow
   - `/weekend`: Schedules for Saturday & Sunday
   - `/thisweek`: Schedules for Monday through Sunday of current week
+- 📊 **Project Search (`/project <NamaProject>`)**: Look up team members assigned to a specific project over the next 4 weeks (e.g. `/project PASGAR`).
+- 👥 **Multi-Watchlist (`/watch Nama1, Nama2`)**: Track multiple team members in a single watchlist. Use `/watchlist` to view combined team schedules, or subscribe via `/remind` to receive combined daily updates at 18:00 WIB.
 - 📅 **Smart Date Grouping**: Automatically combines multiple project assignments on the same day into a single clean line.
 - ⏰ **Automated Daily Reminders**: Powered by **Vercel KV / Upstash Redis** and **Vercel Cron**. Users can subscribe to automated daily schedule notifications sent every day at 18:00 WIB (`/remind <Nama>`).
 - 🌐 **Indonesian Localization**: Strict UTC date parsing preventing timezone shifting (`Senin, 3 Agustus 2026`).

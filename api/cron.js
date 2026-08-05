@@ -167,6 +167,44 @@ function formatScheduleList(userQuery, schedules) {
   return `⏰ Daily Schedule Reminder for ${userQuery}:\n${lines.join('\n')}`;
 }
 
+function formatScheduleListWithHeader(headerText, schedules, showDate = true) {
+  const groupedMap = new Map();
+
+  for (const item of schedules) {
+    const employeeName = Array.isArray(item.employees)
+      ? item.employees[0]?.name
+      : (item.employees?.name || 'Unknown');
+    const date = item.date;
+    const projectName = item.project_name ? item.project_name.trim() : 'N/A';
+
+    const key = `${employeeName}___${date}`;
+
+    if (!groupedMap.has(key)) {
+      groupedMap.set(key, {
+        employeeName,
+        date,
+        projects: []
+      });
+    }
+
+    const group = groupedMap.get(key);
+    if (!group.projects.includes(projectName)) {
+      group.projects.push(projectName);
+    }
+  }
+
+  const lines = Array.from(groupedMap.values()).map(group => {
+    const projectsStr = group.projects.join(', ');
+    if (showDate) {
+      const formattedDate = formatDateID(group.date);
+      return `${group.employeeName} - ${projectsStr} | ${formattedDate}`;
+    }
+    return `${group.employeeName} - ${projectsStr}`;
+  });
+
+  return `${headerText}\n${lines.join('\n')}`;
+}
+
 async function sendTelegramMessage(chatId, text) {
   const botToken = process.env.TELEGRAM_BOT_TOKEN;
   if (!botToken) return;
@@ -213,18 +251,48 @@ async function handler(req, res) {
 
     for (const chatId of chatIds) {
       try {
-        const rawData = await redisCommand('GET', `reminder:${chatId}`);
-        if (!rawData) continue;
+        // Check if user has a multi-watchlist
+        const rawWatchlist = await redisCommand('GET', `watchlist:${chatId}`);
+        let watchNames = [];
+        if (rawWatchlist) {
+          watchNames = typeof rawWatchlist === 'string' ? JSON.parse(rawWatchlist) : rawWatchlist;
+        }
 
-        const reminder = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
-        const name = reminder?.name;
+        if (Array.isArray(watchNames) && watchNames.length > 0) {
+          // Combined reminder for multi-watchlist
+          let combinedSchedules = [];
+          for (const name of watchNames) {
+            try {
+              const results = await fetchSchedules(name);
+              if (Array.isArray(results)) {
+                combinedSchedules.push(...results);
+              }
+            } catch (err) {
+              console.error(`Error fetching schedule for watchlist name '${name}':`, err);
+            }
+          }
 
-        if (name) {
-          console.log(`Processing daily reminder for chat ${chatId} (${name})`);
-          const schedules = await fetchSchedules(name);
-          const replyMessage = formatScheduleList(name, schedules);
-          await sendTelegramMessage(chatId, replyMessage);
-          processedCount++;
+          if (combinedSchedules.length > 0) {
+            combinedSchedules.sort((a, b) => (a.date > b.date ? 1 : -1));
+            const replyMessage = formatScheduleListWithHeader(`⏰ Daily Team Watchlist Reminder (18:00 WIB):`, combinedSchedules, true);
+            await sendTelegramMessage(chatId, replyMessage);
+            processedCount++;
+          }
+        } else {
+          // Single name reminder
+          const rawData = await redisCommand('GET', `reminder:${chatId}`);
+          if (!rawData) continue;
+
+          const reminder = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
+          const name = reminder?.name;
+
+          if (name) {
+            console.log(`Processing daily reminder for chat ${chatId} (${name})`);
+            const schedules = await fetchSchedules(name);
+            const replyMessage = formatScheduleList(name, schedules);
+            await sendTelegramMessage(chatId, replyMessage);
+            processedCount++;
+          }
         }
       } catch (err) {
         console.error(`Error processing reminder for chat ${chatId}:`, err);
