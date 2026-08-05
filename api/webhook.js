@@ -43,6 +43,10 @@ async function redisCommand(command, ...args) {
 
 // --- Date Helpers ---
 
+function getWibDate(d = new Date()) {
+  return new Date(d.getTime() + (7 * 60 * 60 * 1000));
+}
+
 function getMondayOfCurrentWeek(d = new Date()) {
   const date = new Date(d);
   const day = date.getUTCDay(); // 0: Sun, 1: Mon, ..., 6: Sat
@@ -188,6 +192,49 @@ async function fetchSchedules(userQuery) {
   return await response.json();
 }
 
+/**
+ * Queries Supabase REST API for schedules within a specific date range or exact date.
+ * @param {string} startDateISO YYYY-MM-DD
+ * @param {string} [endDateISO] YYYY-MM-DD (optional)
+ * @returns {Promise<Array>}
+ */
+async function fetchSchedulesByDateRange(startDateISO, endDateISO) {
+  const supabaseUrl = process.env.SUPABASE_URL;
+  const supabaseApiKey = process.env.SUPABASE_API_KEY;
+  const supabaseAuth = process.env.SUPABASE_AUTHORIZATION_KEY || (supabaseApiKey ? `Bearer ${supabaseApiKey}` : '');
+
+  if (!supabaseUrl || !supabaseApiKey) {
+    throw new Error('Supabase environment variables are missing.');
+  }
+
+  const selectParam = encodeURIComponent('date,employee_nik,project_name,employees!inner(name)');
+
+  let dateQuery = `date=eq.${startDateISO}`;
+  if (endDateISO) {
+    dateQuery = `date=gte.${startDateISO}&date=lte.${endDateISO}`;
+  }
+
+  const queryUrl = `${supabaseUrl}/rest/v1/schedules?select=${selectParam}&${dateQuery}&order=date.asc`;
+
+  console.log(`Fetching Supabase schedules by date range with URL: ${queryUrl}`);
+
+  const response = await fetch(queryUrl, {
+    method: 'GET',
+    headers: {
+      'apikey': supabaseApiKey,
+      'Authorization': supabaseAuth,
+      'Content-Type': 'application/json'
+    }
+  });
+
+  if (!response.ok) {
+    const errorBody = await response.text();
+    throw new Error(`Supabase REST API Error [${response.status}]: ${errorBody}`);
+  }
+
+  return await response.json();
+}
+
 function formatScheduleList(userQuery, schedules) {
   if (!schedules || schedules.length === 0) {
     return `Sorry, no schedule found for '${userQuery}'.`;
@@ -225,6 +272,44 @@ function formatScheduleList(userQuery, schedules) {
   });
 
   return `Schedule Found For ${userQuery}:\n${lines.join('\n')}`;
+}
+
+function formatScheduleListWithHeader(headerText, schedules, showDate = true) {
+  const groupedMap = new Map();
+
+  for (const item of schedules) {
+    const employeeName = Array.isArray(item.employees)
+      ? item.employees[0]?.name
+      : (item.employees?.name || 'Unknown');
+    const date = item.date;
+    const projectName = item.project_name ? item.project_name.trim() : 'N/A';
+
+    const key = `${employeeName}___${date}`;
+
+    if (!groupedMap.has(key)) {
+      groupedMap.set(key, {
+        employeeName,
+        date,
+        projects: []
+      });
+    }
+
+    const group = groupedMap.get(key);
+    if (!group.projects.includes(projectName)) {
+      group.projects.push(projectName);
+    }
+  }
+
+  const lines = Array.from(groupedMap.values()).map(group => {
+    const projectsStr = group.projects.join(', ');
+    if (showDate) {
+      const formattedDate = formatDateID(group.date);
+      return `${group.employeeName} - ${projectsStr} | ${formattedDate}`;
+    }
+    return `${group.employeeName} - ${projectsStr}`;
+  });
+
+  return `${headerText}\n${lines.join('\n')}`;
 }
 
 // --- Main Handler ---
@@ -282,9 +367,86 @@ async function handler(req, res) {
       return res.status(200).json({ ok: true, message: 'Empty message text' });
     }
 
-    // Case 1: Command (e.g. /start, /remind, /help)
+    // Case 1: Command (e.g. /start, /remind, /today, /tomorrow, /weekend, /thisweek)
     if (text.startsWith('/')) {
       const lowerText = text.toLowerCase();
+
+      // Handle /today or /hariini
+      if (lowerText === '/today' || lowerText === '/hariini') {
+        const nowWib = getWibDate();
+        const todayISO = formatDateISO(nowWib);
+        const formattedTitleDate = formatDateID(todayISO);
+
+        const schedules = await fetchSchedulesByDateRange(todayISO);
+
+        if (!schedules || schedules.length === 0) {
+          await sendTelegramMessage(chatId, `📅 No schedules found for Today (${formattedTitleDate}).`);
+        } else {
+          const reply = formatScheduleListWithHeader(`📅 Schedules For Today (${formattedTitleDate}):`, schedules, false);
+          await sendTelegramMessage(chatId, reply);
+        }
+        return res.status(200).json({ ok: true });
+      }
+
+      // Handle /tomorrow or /besok
+      if (lowerText === '/tomorrow' || lowerText === '/besok') {
+        const tomWib = getWibDate();
+        tomWib.setUTCDate(tomWib.getUTCDate() + 1);
+        const tomISO = formatDateISO(tomWib);
+        const formattedTitleDate = formatDateID(tomISO);
+
+        const schedules = await fetchSchedulesByDateRange(tomISO);
+
+        if (!schedules || schedules.length === 0) {
+          await sendTelegramMessage(chatId, `📅 No schedules found for Tomorrow (${formattedTitleDate}).`);
+        } else {
+          const reply = formatScheduleListWithHeader(`📅 Schedules For Tomorrow (${formattedTitleDate}):`, schedules, false);
+          await sendTelegramMessage(chatId, reply);
+        }
+        return res.status(200).json({ ok: true });
+      }
+
+      // Handle /weekend or /akhirpekan
+      if (lowerText === '/weekend' || lowerText === '/akhirpekan') {
+        const monday = getMondayOfCurrentWeek();
+        const saturday = new Date(monday);
+        saturday.setUTCDate(saturday.getUTCDate() + 5);
+        const sunday = new Date(monday);
+        sunday.setUTCDate(sunday.getUTCDate() + 6);
+
+        const satISO = formatDateISO(saturday);
+        const sunISO = formatDateISO(sunday);
+
+        const schedules = await fetchSchedulesByDateRange(satISO, sunISO);
+
+        if (!schedules || schedules.length === 0) {
+          await sendTelegramMessage(chatId, `🏖️ No schedules found for this Weekend.`);
+        } else {
+          const reply = formatScheduleListWithHeader(`🏖️ Schedules For Weekend (${formatDateID(satISO)} - ${formatDateID(sunISO)}):`, schedules, true);
+          await sendTelegramMessage(chatId, reply);
+        }
+        return res.status(200).json({ ok: true });
+      }
+
+      // Handle /thisweek or /mingguini
+      if (lowerText === '/thisweek' || lowerText === '/mingguini') {
+        const monday = getMondayOfCurrentWeek();
+        const sunday = new Date(monday);
+        sunday.setUTCDate(sunday.getUTCDate() + 6);
+
+        const monISO = formatDateISO(monday);
+        const sunISO = formatDateISO(sunday);
+
+        const schedules = await fetchSchedulesByDateRange(monISO, sunISO);
+
+        if (!schedules || schedules.length === 0) {
+          await sendTelegramMessage(chatId, `📆 No schedules found for This Week.`);
+        } else {
+          const reply = formatScheduleListWithHeader(`📆 Schedules For This Week (${formatDateID(monISO)} - ${formatDateID(sunISO)}):`, schedules, true);
+          await sendTelegramMessage(chatId, reply);
+        }
+        return res.status(200).json({ ok: true });
+      }
 
       // Handle /remind commands
       if (lowerText.startsWith('/remind') || lowerText.startsWith('/reminder')) {
@@ -336,7 +498,7 @@ async function handler(req, res) {
       }
 
       // Default slash command help
-      const commandResponse = "Please type your name directly without any slashes to search for your schedule. Example: Hanif\n\nOr set a daily reminder:\n/remind <Nama> (Example: /remind Hanif)";
+      const commandResponse = "📌 Available Commands:\n- Type your name (e.g. Hanif)\n- /today (Jadwal Hari Ini)\n- /tomorrow (Jadwal Besok)\n- /weekend (Jadwal Akhir Pekan)\n- /thisweek (Jadwal Minggu Ini)\n- /remind <Nama> (Set Reminder 18:00 WIB)";
       await sendTelegramMessage(chatId, commandResponse);
       return res.status(200).json({ ok: true });
     }
