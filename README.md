@@ -134,13 +134,20 @@ npm run dev
 ```text
 .
 ├── api/
-│   └── webhook.js        # Main Vercel Serverless Webhook Handler
+│   ├── webhook.js        # Vercel Serverless Webhook Route Handler
+│   └── cron.js           # Vercel Cron Job Handler (18:00 WIB Daily)
+├── lib/
+│   ├── dates.js          # Date calculation & Indonesian localization helpers
+│   ├── http.js           # Lightweight HTTP response polyfill
+│   ├── redis.js          # Upstash Redis / Vercel KV REST API client
+│   ├── supabase.js       # Supabase PostgREST data access layer
+│   └── telegram.js       # Telegram API, message formatting & parallel fetch helpers
 ├── .env.example          # Sample environment variables template
 ├── .gitignore            # Git ignore file (excludes secrets & dependencies)
 ├── package.json          # Node.js project manifest & scripts
 ├── server.js             # Local HTTP dev server
 ├── test-local.js         # Local CLI test script
-├── vercel.json           # Vercel routing configuration
+├── vercel.json           # Vercel routing & cron configuration
 └── README.md             # Project documentation
 ```
 
