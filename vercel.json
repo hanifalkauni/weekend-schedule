@@ -1,13 +1,25 @@
 {
   "version": 2,
-  "rewrites": [
+  "routes": [
     {
-      "source": "/app",
-      "destination": "/app.html"
+      "src": "/api/schedules",
+      "dest": "/api/schedules.js"
     },
     {
-      "source": "/",
-      "destination": "/app.html"
+      "src": "/api/cron",
+      "dest": "/api/cron.js"
+    },
+    {
+      "src": "/api/webhook",
+      "dest": "/api/webhook.js"
+    },
+    {
+      "src": "/app",
+      "dest": "/app.html"
+    },
+    {
+      "src": "/",
+      "dest": "/app.html"
     }
   ],
   "crons": [

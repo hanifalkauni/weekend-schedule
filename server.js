@@ -1,57 +1,49 @@
+/**
+ * Local HTTP Development Server for Telegram Project Schedule Bot
+ * Runs at http://localhost:3000/
+ */
+
 const http = require('http');
+const webhookHandler = require('./api/webhook');
+const schedulesHandler = require('./api/schedules');
+const cronHandler = require('./api/cron');
 const fs = require('fs');
 const path = require('path');
-const webhookHandler = require('./api/webhook.js');
-
-// Load .env file automatically
-const envPath = path.join(__dirname, '.env');
-if (fs.existsSync(envPath)) {
-  if (typeof process.loadEnvFile === 'function') {
-    process.loadEnvFile(envPath);
-  }
-}
 
 const PORT = process.env.PORT || 3000;
 
 const server = http.createServer((req, res) => {
-  let body = '';
-  req.on('data', chunk => { body += chunk; });
-  req.on('end', async () => {
-    try {
-      req.body = body ? JSON.parse(body) : {};
-    } catch (e) {
-      req.body = body;
+  const urlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  const pathname = urlObj.pathname;
+
+  console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
+
+  if (pathname === '/api/schedules') {
+    return schedulesHandler(req, res);
+  }
+
+  if (pathname === '/api/cron') {
+    return cronHandler(req, res);
+  }
+
+  if (pathname === '/api/webhook') {
+    return webhookHandler(req, res);
+  }
+
+  if (pathname === '/app' || pathname === '/') {
+    const appPath = path.join(__dirname, 'public', 'app.html');
+    if (fs.existsSync(appPath)) {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return fs.createReadStream(appPath).pipe(res);
     }
+  }
 
-    // Attach Vercel response helper methods
-    res.status = function (code) {
-      res.statusCode = code;
-      return res;
-    };
-    res.send = function (data) {
-      if (typeof data === 'object') {
-        res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify(data));
-      } else {
-        res.end(String(data));
-      }
-      return res;
-    };
-    res.json = function (data) {
-      res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify(data));
-      return res;
-    };
-
-    console.log(`[${new Date().toLocaleTimeString()}] ${req.method} ${req.url}`);
-
-    await webhookHandler(req, res);
-  });
+  res.writeHead(404, { 'Content-Type': 'text/plain' });
+  res.end('404 Not Found');
 });
 
 server.listen(PORT, () => {
-  console.log(`\n🚀 Local Webhook Server running at http://localhost:${PORT}/api/webhook`);
-  console.log(`- TELEGRAM_BOT_TOKEN: ${process.env.TELEGRAM_BOT_TOKEN ? 'Loaded ✅' : 'Missing ❌'}`);
-  console.log(`- SUPABASE_URL: ${process.env.SUPABASE_URL ? 'Loaded ✅' : 'Missing ❌'}\n`);
-  console.log(`Tekan Ctrl+C untuk menghentikan server.\n`);
+  console.log(`🚀 Local dev server running at http://localhost:${PORT}/`);
+  console.log(`📱 Mini App UI at http://localhost:${PORT}/app`);
+  console.log(`⚡ API Endpoint at http://localhost:${PORT}/api/schedules`);
 });
