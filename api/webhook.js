@@ -15,6 +15,7 @@ const {
   fetchCombinedWatchlistSchedules,
   generateIcsCalendar
 } = require('../lib/telegram');
+const schedulesHandler = require('./schedules');
 
 const HELP_MESSAGE = 
 `🤖 Telegram Project Schedule Bot - Panduan Penggunaan
@@ -53,8 +54,8 @@ const MINI_APP_BUTTON = {
   inline_keyboard: [
     [
       {
-        text: '🚀 Buka Schedule App (Mini App)',
-        web_app: { url: 'https://weekend-schedule-psi.vercel.app/app?v=3' }
+        text: '🚀 Buka Schedule App [BETA]',
+        web_app: { url: 'https://weekend-schedule-psi.vercel.app/app?v=4' }
       }
     ]
   ]
@@ -64,6 +65,14 @@ async function handler(req, res) {
   polyfillResponse(res);
 
   try {
+    const reqUrl = req.url || '';
+
+    // Route Delegation: If request url is for /api/schedules, delegate directly to schedulesHandler
+    if (reqUrl.includes('/api/schedules') || reqUrl.includes('filter=') || (reqUrl.includes('/api/') && reqUrl.includes('q='))) {
+      console.log('Delegating /api/schedules request to schedulesHandler...');
+      return schedulesHandler(req, res);
+    }
+
     if (req.method === 'GET') {
       return res.status(200).send('Telegram Schedule Bot Webhook is active.');
     }
@@ -93,7 +102,7 @@ async function handler(req, res) {
     if (text.startsWith('/')) {
       const lowerText = text.toLowerCase();
 
-      // /start, /help, /bantuan
+      // /start, /help, /bantuan (Includes BETA Mini App Button)
       if (lowerText === '/start' || lowerText === '/help' || lowerText === '/bantuan') {
         await sendTelegramMessage(chatId, HELP_MESSAGE, MINI_APP_BUTTON);
         return res.status(200).json({ ok: true });
@@ -319,11 +328,11 @@ async function handler(req, res) {
       return res.status(200).json({ ok: true });
     }
 
-    // Case 2: Name Query Search
+    // Case 2: Name Query Search (No Mini App Button attached for standard queries)
     try {
       const schedules = await fetchSchedules(text);
       const replyMessage = formatScheduleList(text, schedules);
-      await sendTelegramMessage(chatId, replyMessage, MINI_APP_BUTTON);
+      await sendTelegramMessage(chatId, replyMessage);
     } catch (queryError) {
       console.error('Error fetching schedules:', queryError);
       await sendTelegramMessage(chatId, `Sorry, an error occurred while searching schedule for '${text}'.`);
