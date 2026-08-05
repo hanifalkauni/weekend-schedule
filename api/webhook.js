@@ -647,8 +647,46 @@ async function handler(req, res) {
         return res.status(200).json({ ok: true });
       }
 
+      // Handle /start, /help, /bantuan commands
+      if (lowerText === '/start' || lowerText === '/help' || lowerText === '/bantuan') {
+        const helpMessage = 
+`🤖 Telegram Project Schedule Bot - Panduan Penggunaan
+
+📌 1. Pencarian Jadwal Karyawan
+• Ketik nama langsung: Hanif
+• Pencarian nama persis (Exact Match): 'Fernando'
+
+📌 2. Shortcut Filter Jadwal Cepat
+• /today atau /hariini : Jadwal tim HARI INI
+• /tomorrow atau /besok : Jadwal tim BESOK
+• /weekend atau /akhirpekan : Jadwal proyek Sabtu & Minggu
+• /thisweek atau /mingguini : Ringkasan jadwal tim minggu ini
+
+📌 3. Pencarian Berdasarkan Proyek
+• /project <NamaProyek> : Cari anggota yang bertugas di proyek
+  Contoh: /project PASGAR atau /project 'CITA 2'
+
+📌 4. Fitur Multi-Watchlist Tim
+• /watch Nama1, Nama2 : Pantau banyak anggota sekaligus
+  Contoh: /watch Naufal, Reza, Hanif
+• /watchlist : Tampilkan jadwal gabungan tim di watchlist
+• /watch off : Hapus daftar watchlist
+
+📌 5. Reminder Otomatis Harian (18:00 WIB)
+• /remind <Nama> : Berlangganan jadwal harian jam 18:00 WIB
+  Contoh: /remind Hanif
+• /remind status : Cek status reminder aktif
+• /remind off : Mematikan reminder harian`;
+
+        await sendTelegramMessage(chatId, helpMessage);
+        return res.status(200).json({ ok: true });
+      }
+
       // Default slash command help
-      const commandResponse = "📌 Available Commands:\n- Type employee name (e.g. Hanif)\n- /today (Jadwal Hari Ini)\n- /tomorrow (Jadwal Besok)\n- /weekend (Jadwal Akhir Pekan)\n- /thisweek (Jadwal Minggu Ini)\n- /project <NamaProject> (Cari Jadwal Proyek)\n- /watch Nama1, Nama2 (Pantau Banyak Nama)\n- /watchlist (Cek Jadwal Watchlist)\n- /remind <Nama> (Set Reminder 18:00 WIB)";
+      const commandResponse = 
+`🤖 Perintah Tidak Dikenal
+
+Gunakan /help atau /start untuk melihat panduan penggunaan bot secara lengkap.`;
       await sendTelegramMessage(chatId, commandResponse);
       return res.status(200).json({ ok: true });
     }
