@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Project Schedule | Telegram Mini App</title>
+  
+  <!-- Telegram WebApp SDK -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --bg-dark: #0f172a;
+      --card-bg: rgba(30, 41, 59, 0.7);
+      --card-border: rgba(255, 255, 255, 0.08);
+      --accent-gradient: linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #d946ef 100%);
+      --cyan-gradient: linear-gradient(135deg, #06b6d4 0%, #3b82f6 100%);
+      --amber-gradient: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --radius-lg: 16px;
+      --radius-sm: 10px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background-color: var(--bg-dark);
+      background-image: 
+        radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.15) 0px, transparent 50%),
+        radial-gradient(at 100% 100%, rgba(217, 70, 239, 0.15) 0px, transparent 50%);
+      background-attachment: fixed;
+      color: var(--text-main);
+      min-height: 100vh;
+      padding: 16px;
+      padding-bottom: 40px;
+    }
+
+    /* Container */
+    .app-container {
+      max-width: 500px;
+      margin: 0 auto;
+    }
+
+    /* Header Banner */
+    .header-card {
+      background: var(--card-bg);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      margin-bottom: 16px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .header-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 4px;
+      background: var(--accent-gradient);
+    }
+
+    .header-title {
+      font-family: 'Outfit', sans-serif;
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      background: var(--accent-gradient);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 4px;
+    }
+
+    .header-subtitle {
+      font-size: 13px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .user-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(99, 102, 241, 0.15);
+      border: 1px solid rgba(99, 102, 241, 0.3);
+      color: #a5b4fc;
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      margin-top: 10px;
+    }
+
+    /* Search Input */
+    .search-box {
+      position: relative;
+      margin-bottom: 14px;
+    }
+
+    .search-input {
+      width: 100%;
+      background: var(--card-bg);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--card-border);
+      border-radius: 14px;
+      padding: 14px 16px 14px 44px;
+      color: var(--text-main);
+      font-size: 15px;
+      outline: none;
+      transition: all 0.25s ease;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    }
+
+    .search-input:focus {
+      border-color: #8b5cf6;
+      box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.25);
+    }
+
+    .search-icon {
+      position: absolute;
+      left: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 18px;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    .clear-btn {
+      position: absolute;
+      right: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: rgba(255,255,255,0.1);
+      border: none;
+      color: var(--text-muted);
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      cursor: pointer;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+    }
+
+    /* Filter Chips */
+    .filter-chips {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 6px;
+      margin-bottom: 16px;
+      scrollbar-width: none;
+    }
+    .filter-chips::-webkit-scrollbar { display: none; }
+
+    .chip {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      color: var(--text-muted);
+      padding: 8px 14px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      user-select: none;
+    }
+
+    .chip.active {
+      background: var(--accent-gradient);
+      color: #ffffff;
+      border-color: transparent;
+      font-weight: 600;
+      box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
+    }
+
+    /* Results Header */
+    .section-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .count-badge {
+      background: rgba(255,255,255,0.1);
+      padding: 2px 8px;
+      border-radius: 10px;
+      font-size: 11px;
+      color: var(--text-main);
+    }
+
+    /* Cards List */
+    .schedule-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .schedule-card {
+      background: var(--card-bg);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      transition: transform 0.2s ease, border-color 0.2s ease;
+      animation: fadeIn 0.3s ease forwards;
+    }
+
+    .schedule-card:active {
+      transform: scale(0.98);
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .employee-info {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .avatar-circle {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: var(--cyan-gradient);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Outfit', sans-serif;
+      font-weight: 700;
+      font-size: 16px;
+      color: #fff;
+      box-shadow: 0 4px 10px rgba(6, 182, 212, 0.3);
+    }
+
+    .employee-name {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .date-badge {
+      font-size: 12px;
+      color: #a5b4fc;
+      background: rgba(99, 102, 241, 0.1);
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-weight: 500;
+    }
+
+    .projects-container {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .project-pill {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #f1f5f9;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .project-pill::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #10b981;
+    }
+
+    /* Actions Bar */
+    .card-actions {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(255,255,255,0.05);
+      display: flex;
+      justify-content: flex-end;
+    }
+
+    .export-ics-btn {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: #e2e8f0;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.2s ease;
+    }
+
+    .export-ics-btn:active {
+      background: rgba(255, 255, 255, 0.2);
+    }
+
+    /* Loading Spinner */
+    .spinner-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 40px 0;
+      color: var(--text-muted);
+      gap: 12px;
+    }
+
+    .spinner {
+      width: 32px;
+      height: 32px;
+      border: 3px solid rgba(255,255,255,0.1);
+      border-top-color: #8b5cf6;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Toast Notification */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(100px);
+      background: rgba(15, 23, 42, 0.9);
+      backdrop-filter: blur(16px);
+      border: 1px solid var(--card-border);
+      color: #fff;
+      padding: 12px 20px;
+      border-radius: 30px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+      transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+      z-index: 999;
+      pointer-events: none;
+    }
+    .toast.show {
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+
+  <div class="app-container">
+    <!-- Header Banner -->
+    <div class="header-card">
+      <div class="header-title">📅 Project Schedule</div>
+      <div class="header-subtitle">
+        <span>Bi-Weekly Team Work Assignments</span>
+      </div>
+      <div id="userBadge" class="user-badge">
+        <span>👤</span> <span id="userName">User Telegram</span>
+      </div>
+    </div>
+
+    <!-- Search Input -->
+    <div class="search-box">
+      <span class="search-icon">🔍</span>
+      <input type="text" id="searchInput" class="search-input" placeholder="Cari nama karyawan atau proyek...">
+      <button id="clearBtn" class="clear-btn">✕</button>
+    </div>
+
+    <!-- Filter Chips -->
+    <div class="filter-chips">
+      <button class="chip active" data-filter="all">🌟 Semua</button>
+      <button class="chip" data-filter="today">📅 Hari Ini</button>
+      <button class="chip" data-filter="tomorrow">📆 Besok</button>
+      <button class="chip" data-filter="weekend">🏖️ Weekend</button>
+      <button class="chip" data-filter="thisweek">🗓️ Minggu Ini</button>
+    </div>
+
+    <!-- Section Title -->
+    <div class="section-title">
+      <span id="resultTitle">Daftar Penugasan</span>
+      <span id="countBadge" class="count-badge">0 Item</span>
+    </div>
+
+    <!-- Schedule List -->
+    <div id="scheduleList" class="schedule-list">
+      <!-- Loading initial state -->
+      <div class="spinner-container">
+        <div class="spinner"></div>
+        <span>Memuat data jadwal...</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast"></div>
+
+  <script>
+    // Initialize Telegram WebApp SDK
+    const tg = window.Telegram?.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+    }
+
+    // Set User Info from Telegram SDK if available
+    const user = tg?.initDataUnsafe?.user;
+    if (user) {
+      document.getElementById('userName').textContent = `${user.first_name || ''} ${user.last_name || ''}`.trim() || 'Telegram User';
+    }
+
+    // App State
+    let currentFilter = 'all';
+    let currentSearch = '';
+    let searchTimeout = null;
+
+    const searchInput = document.getElementById('searchInput');
+    const clearBtn = document.getElementById('clearBtn');
+    const scheduleList = document.getElementById('scheduleList');
+    const countBadge = document.getElementById('countBadge');
+    const resultTitle = document.getElementById('resultTitle');
+
+    // Load Data Function
+    async function loadSchedules() {
+      scheduleList.innerHTML = `
+        <div class="spinner-container">
+          <div class="spinner"></div>
+          <span>Memuat data jadwal...</span>
+        </div>
+      `;
+
+      try {
+        let apiUrl = '/api/schedules?';
+        if (currentFilter !== 'all') {
+          apiUrl += `filter=${currentFilter}&`;
+        }
+        if (currentSearch) {
+          apiUrl += `q=${encodeURIComponent(currentSearch)}&`;
+        }
+
+        const res = await fetch(apiUrl);
+        const json = await res.json();
+
+        if (!json.ok || !json.data) {
+          showEmptyState('Gagal memuat data dari server.');
+          return;
+        }
+
+        renderSchedules(json.data);
+      } catch (err) {
+        console.error(err);
+        showEmptyState('Terjadi kesalahan koneksi.');
+      }
+    }
+
+    // Grouping & Rendering
+    function renderSchedules(rawItems) {
+      if (!rawItems || rawItems.length === 0) {
+        showEmptyState('Tidak ada jadwal ditemukan.');
+        countBadge.textContent = '0 Item';
+        return;
+      }
+
+      // Group by (employeeName, date)
+      const grouped = new Map();
+      for (const item of rawItems) {
+        const empName = Array.isArray(item.employees) ? item.employees[0]?.name : (item.employees?.name || 'Unknown');
+        const date = item.date;
+        const proj = item.project_name ? item.project_name.trim() : 'N/A';
+
+        const key = `${empName}___${date}`;
+        if (!grouped.has(key)) {
+          grouped.set(key, { empName, date, projects: [] });
+        }
+        const g = grouped.get(key);
+        if (!g.projects.includes(proj)) {
+          g.projects.push(proj);
+        }
+      }
+
+      const groupsArray = Array.from(grouped.values());
+      countBadge.textContent = `${groupsArray.length} Item`;
+
+      scheduleList.innerHTML = '';
+
+      groupsArray.forEach(group => {
+        const card = document.createElement('div');
+        card.className = 'schedule-card';
+
+        const initial = group.empName.charAt(0).toUpperCase();
+        const formattedDate = formatDateID(group.date);
+
+        const projectPillsHtml = group.projects.map(p => 
+          `<span class="project-pill">${p}</span>`
+        ).join('');
+
+        card.innerHTML = `
+          <div class="card-top">
+            <div class="employee-info">
+              <div class="avatar-circle">${initial}</div>
+              <div class="employee-name">${group.empName}</div>
+            </div>
+            <div class="date-badge">${formattedDate}</div>
+          </div>
+          <div class="projects-container">
+            ${projectPillsHtml}
+          </div>
+          <div class="card-actions">
+            <button class="export-ics-btn" onclick="exportSingleIcs('${group.empName}', '${group.date}', '${group.projects.join(', ')}')">
+              🗓️ Unduh .ics
+            </button>
+          </div>
+        `;
+
+        scheduleList.appendChild(card);
+      });
+    }
+
+    function showEmptyState(msg) {
+      scheduleList.innerHTML = `
+        <div class="spinner-container">
+          <span style="font-size: 32px;">🔍</span>
+          <span>${msg}</span>
+        </div>
+      `;
+    }
+
+    function formatDateID(dateStr) {
+      if (!dateStr) return '';
+      const date = new Date(`${dateStr}T00:00:00Z`);
+      if (isNaN(date.getTime())) return dateStr;
+
+      const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+      return `${days[date.getUTCDay()]}, ${date.getUTCDate()} ${months[date.getUTCMonth()]}`;
+    }
+
+    // Filter Chips Click
+    document.querySelectorAll('.chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+        chip.classList.add('active');
+        currentFilter = chip.dataset.filter;
+        loadSchedules();
+      });
+    });
+
+    // Search Debounced
+    searchInput.addEventListener('input', (e) => {
+      const val = e.target.value.trim();
+      clearBtn.style.display = val ? 'flex' : 'none';
+
+      clearTimeout(searchTimeout);
+      searchTimeout = setTimeout(() => {
+        currentSearch = val;
+        loadSchedules();
+      }, 350);
+    });
+
+    clearBtn.addEventListener('click', () => {
+      searchInput.value = '';
+      clearBtn.style.display = 'none';
+      currentSearch = '';
+      loadSchedules();
+    });
+
+    // Export .ics calendar single item
+    window.exportSingleIcs = function(empName, dateStr, projectsStr) {
+      const dateFormatted = dateStr.replace(/-/g, '');
+      const startDate = new Date(`${dateStr}T00:00:00Z`);
+      const endDate = new Date(startDate);
+      endDate.setUTCDate(endDate.getUTCDate() + 1);
+      const nextDateFormatted = endDate.toISOString().split('T')[0].replace(/-/g, '');
+      const dtstamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+
+      const icsContent = 
+`BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Weekend Schedule Mini App//ID
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:sched-${Date.now()}@weekend-schedule
+DTSTAMP:${dtstamp}
+DTSTART;VALUE=DATE:${dateFormatted}
+DTEND;VALUE=DATE:${nextDateFormatted}
+SUMMARY:💻 Proyek: ${projectsStr}
+DESCRIPTION:Jadwal kerja proyek (${projectsStr}) untuk ${empName}
+END:VEVENT
+END:VCALENDAR`;
+
+      const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `Jadwal_${empName.replace(/[^a-zA-Z0-9]/g, '_')}_${dateFormatted}.ics`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      showToast(`🗓️ File .ics untuk '${empName}' diunduh!`);
+    };
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.add('show');
+      setTimeout(() => {
+        toast.classList.remove('show');
+      }, 2500);
+    }
+
+    // Initial Load
+    loadSchedules();
+  </script>
+</body>
+</html>

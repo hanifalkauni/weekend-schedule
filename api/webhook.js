@@ -49,6 +49,17 @@ const HELP_MESSAGE =
 • /remind status : Cek status reminder aktif
 • /remind off : Mematikan reminder harian`;
 
+const MINI_APP_BUTTON = {
+  inline_keyboard: [
+    [
+      {
+        text: '🚀 Buka Schedule App (Mini App)',
+        web_app: { url: 'https://weekend-schedule-psi.vercel.app/app' }
+      }
+    ]
+  ]
+};
+
 async function handler(req, res) {
   polyfillResponse(res);
 
@@ -84,7 +95,7 @@ async function handler(req, res) {
 
       // /start, /help, /bantuan
       if (lowerText === '/start' || lowerText === '/help' || lowerText === '/bantuan') {
-        await sendTelegramMessage(chatId, HELP_MESSAGE);
+        await sendTelegramMessage(chatId, HELP_MESSAGE, MINI_APP_BUTTON);
         return res.status(200).json({ ok: true });
       }
 
@@ -312,7 +323,7 @@ async function handler(req, res) {
     try {
       const schedules = await fetchSchedules(text);
       const replyMessage = formatScheduleList(text, schedules);
-      await sendTelegramMessage(chatId, replyMessage);
+      await sendTelegramMessage(chatId, replyMessage, MINI_APP_BUTTON);
     } catch (queryError) {
       console.error('Error fetching schedules:', queryError);
       await sendTelegramMessage(chatId, `Sorry, an error occurred while searching schedule for '${text}'.`);

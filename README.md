@@ -18,6 +18,7 @@ A serverless Node.js Telegram Bot deployed on **Vercel** that fetches bi-weekly 
   - `/thisweek`: Schedules for Monday through Sunday of current week
 - 📊 **Project Search (`/project <NamaProject>`)**: Look up team members assigned to a specific project over the next 4 weeks (e.g. `/project PASGAR`).
 - 👥 **Multi-Watchlist (`/watch Nama1, Nama2`)**: Track multiple team members in a single watchlist. Use `/watchlist` to view combined team schedules, or subscribe via `/remind` to receive combined daily updates at 18:00 WIB.
+- 📱 **Telegram Mini App (TMA)**: Interactive, mobile-optimized Web App UI embedded directly inside Telegram (`https://weekend-schedule-psi.vercel.app/app`). Features live search, filter chips, dark mode theme sync, and one-click `.ics` exports!
 - 📆 **Calendar Export (`/export <Nama>`)**: Generates and attaches an iCalendar (`.ics`) file. Tap to import project schedules directly into Google Calendar or Apple Calendar!
 - 📅 **Smart Date Grouping**: Automatically combines multiple project assignments on the same day into a single clean line.
 - ⏰ **Automated Daily Reminders**: Powered by **Vercel KV / Upstash Redis** and **Vercel Cron**. Users can subscribe to automated daily schedule notifications sent every day at 18:00 WIB (`/remind <Nama>`).
