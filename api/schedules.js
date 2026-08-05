@@ -24,7 +24,13 @@ async function handler(req, res) {
   }
 
   try {
-    const { q, type, filter } = req.query || {};
+    const host = req.headers.host || 'localhost';
+    const reqUrl = req.url || '/api/schedules';
+    const urlObj = new URL(reqUrl, `http://${host}`);
+
+    const q = urlObj.searchParams.get('q') || req.query?.q || '';
+    const type = urlObj.searchParams.get('type') || req.query?.type || '';
+    const filter = urlObj.searchParams.get('filter') || req.query?.filter || 'all';
 
     if (filter === 'today') {
       const todayISO = formatDateISO(getWibDate());
@@ -60,7 +66,7 @@ async function handler(req, res) {
       return res.status(200).json({ ok: true, data });
     }
 
-    const searchQuery = q && q.trim() ? q.trim() : 'a'; // broad search default
+    const searchQuery = q ? q.trim() : '';
     const data = await fetchSchedules(searchQuery);
     return res.status(200).json({ ok: true, data });
   } catch (err) {

@@ -472,15 +472,25 @@
       `;
 
       try {
-        let apiUrl = '/api/schedules?';
-        if (currentFilter !== 'all') {
+        const origin = window.location.origin || '';
+        let apiUrl = `${origin}/api/schedules?`;
+        if (currentFilter && currentFilter !== 'all') {
           apiUrl += `filter=${currentFilter}&`;
         }
         if (currentSearch) {
           apiUrl += `q=${encodeURIComponent(currentSearch)}&`;
         }
 
+        console.log('Fetching Mini App API:', apiUrl);
         const res = await fetch(apiUrl);
+        
+        if (!res.ok) {
+          const errText = await res.text();
+          console.error('API Error:', res.status, errText);
+          showEmptyState(`Gagal memuat data (HTTP ${res.status}).`);
+          return;
+        }
+
         const json = await res.json();
 
         if (!json.ok || !json.data) {
@@ -490,7 +500,7 @@
 
         renderSchedules(json.data);
       } catch (err) {
-        console.error(err);
+        console.error('Fetch error:', err);
         showEmptyState('Terjadi kesalahan koneksi.');
       }
     }
