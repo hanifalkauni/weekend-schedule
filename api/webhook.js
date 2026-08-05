@@ -4,13 +4,8 @@
  * Spec: CONTEXT.md
  */
 
-// --- Helper Functions ---
+// --- Redis Helper ---
 
-/**
- * Helper to call Upstash Redis / Vercel KV REST API using native fetch.
- * @param {string} command 
- * @param {...any} args 
- */
 async function redisCommand(command, ...args) {
   const url = process.env.STORAGE_REST_API_URL ||
               process.env.UPSTASH_REDIS_REST_URL ||
@@ -46,11 +41,8 @@ async function redisCommand(command, ...args) {
   return data.result;
 }
 
-/**
- * Calculates Monday of the current week (UTC).
- * @param {Date} [d=new Date()]
- * @returns {Date}
- */
+// --- Date Helpers ---
+
 function getMondayOfCurrentWeek(d = new Date()) {
   const date = new Date(d);
   const day = date.getUTCDay(); // 0: Sun, 1: Mon, ..., 6: Sat
@@ -59,35 +51,16 @@ function getMondayOfCurrentWeek(d = new Date()) {
   return date;
 }
 
-/**
- * Calculates Sunday 4 weeks ahead from the current week's Monday (UTC).
- * @param {Date} mondayDate
- * @returns {Date}
- */
 function getSundayFourWeeksAhead(mondayDate) {
   const date = new Date(mondayDate);
-  // Current week Sunday is +6 days. 4 weeks ahead is + (4 * 7 = 28) days.
-  // Total offset from Monday = 34 days.
   date.setUTCDate(date.getUTCDate() + 34);
   return date;
 }
 
-/**
- * Formats a Date object to YYYY-MM-DD ISO date string.
- * @param {Date} date
- * @returns {string}
- */
 function formatDateISO(date) {
   return date.toISOString().split('T')[0];
 }
 
-/**
- * Formats a YYYY-MM-DD date string into Indonesian formatted date:
- * {Hari}, {DD} {Nama_Bulan} {YYYY} (e.g. "Senin, 13 Juli 2026")
- * Uses strict UTC date parsing as per CONTEXT.md specs.
- * @param {string} dateStr
- * @returns {string}
- */
 function formatDateID(dateStr) {
   if (!dateStr) return '';
   const fullIso = dateStr.includes('T') ? dateStr : `${dateStr}T00:00:00Z`;
@@ -109,11 +82,6 @@ function formatDateID(dateStr) {
   return `${dayName}, ${dayNum} ${monthName} ${year}`;
 }
 
-/**
- * Helper to parse request body from stream or existing req.body in Vercel.
- * @param {import('http').IncomingMessage} req 
- * @returns {Promise<Object>}
- */
 async function getRequestBody(req) {
   if (req.body !== undefined && req.body !== null) {
     if (typeof req.body === 'string') {
@@ -147,11 +115,6 @@ async function getRequestBody(req) {
   });
 }
 
-/**
- * Sends a message to Telegram Chat via Bot API.
- * @param {number|string} chatId
- * @param {string} text
- */
 async function sendTelegramMessage(chatId, text) {
   const botToken = process.env.TELEGRAM_BOT_TOKEN;
   if (!botToken) {
@@ -178,12 +141,6 @@ async function sendTelegramMessage(chatId, text) {
   }
 }
 
-/**
- * Queries Supabase REST API for schedule records matching user query within the date window.
- * Supports exact match when userQuery is enclosed in single or double quotes (e.g. 'fernando').
- * @param {string} userQuery
- * @returns {Promise<Array>}
- */
 async function fetchSchedules(userQuery) {
   const supabaseUrl = process.env.SUPABASE_URL;
   const supabaseApiKey = process.env.SUPABASE_API_KEY;
@@ -231,19 +188,11 @@ async function fetchSchedules(userQuery) {
   return await response.json();
 }
 
-/**
- * Formats schedule list into Telegram response text.
- * Groups multiple projects on the same date for the same employee into a single row.
- * @param {string} userQuery
- * @param {Array} schedules
- * @returns {string}
- */
 function formatScheduleList(userQuery, schedules) {
   if (!schedules || schedules.length === 0) {
     return `Sorry, no schedule found for '${userQuery}'.`;
   }
 
-  // Group schedules by key: `${employeeName}___${date}`
   const groupedMap = new Map();
 
   for (const item of schedules) {
@@ -278,10 +227,55 @@ function formatScheduleList(userQuery, schedules) {
   return `Schedule Found For ${userQuery}:\n${lines.join('\n')}`;
 }
 
+/**
+ * Parses flexible reminder inputs (Name, Time, Frequency/Day).
+ * Examples:
+ *  "Hanif" -> { name: "Hanif", time: "08:00", freq: "daily" }
+ *  "Hanif 07:30" -> { name: "Hanif", time: "07:30", freq: "daily" }
+ *  "Hanif 08:00 senin" -> { name: "Hanif", time: "08:00", freq: "senin" }
+ *  "'Fernando' 09:00 jumat" -> { name: "'Fernando'", time: "09:00", freq: "jumat" }
+ */
+function parseReminderInput(inputText) {
+  let time = '08:00';
+  let freq = 'daily';
+  let name = inputText.trim();
+
+  const VALID_DAYS = ['daily', 'setiap hari', 'senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu', 'minggu', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+
+  const tokens = name.split(/\s+/);
+
+  // Check if last token is frequency/day
+  const lastTokenLower = tokens[tokens.length - 1]?.toLowerCase();
+  if (tokens.length >= 2 && VALID_DAYS.includes(lastTokenLower)) {
+    let day = lastTokenLower;
+    if (day === 'setiap hari') day = 'daily';
+    const dayMap = {
+      monday: 'senin', tuesday: 'selasa', wednesday: 'rabu',
+      thursday: 'kamis', friday: 'jumat', saturday: 'sabtu', sunday: 'minggu'
+    };
+    freq = dayMap[day] || day;
+    tokens.pop();
+  }
+
+  // Check if current last token is time HH:mm
+  const potentialTime = tokens[tokens.length - 1];
+  const timeRegex = /^([0-1]?[0-9]|2[0-3]):([0-5][0-9])$/;
+  if (tokens.length >= 2 && timeRegex.test(potentialTime)) {
+    const match = potentialTime.match(timeRegex);
+    const hour = match[1].padStart(2, '0');
+    const min = match[2];
+    time = `${hour}:${min}`;
+    tokens.pop();
+  }
+
+  name = tokens.join(' ').trim();
+
+  return { name, time, freq };
+}
+
 // --- Main Handler ---
 
 async function handler(req, res) {
-  // Ensure res helper methods exist for raw Node.js http.ServerResponse in Vercel
   if (typeof res.status !== 'function') {
     res.status = function (code) {
       this.statusCode = code;
@@ -309,7 +303,6 @@ async function handler(req, res) {
   }
 
   try {
-    // Basic health check for GET requests
     if (req.method === 'GET') {
       return res.status(200).send('Telegram Schedule Bot Webhook is active.');
     }
@@ -318,7 +311,6 @@ async function handler(req, res) {
       return res.status(405).json({ error: 'Method Not Allowed' });
     }
 
-    // Read and parse request body from stream if necessary
     const update = await getRequestBody(req);
     console.log('Incoming Telegram Update:', JSON.stringify(update));
 
@@ -342,48 +334,66 @@ async function handler(req, res) {
 
       // Handle /remind commands
       if (lowerText.startsWith('/remind') || lowerText.startsWith('/reminder')) {
-        const parts = text.split(' ').slice(1).join(' ').trim();
+        const rawInput = text.split(' ').slice(1).join(' ').trim();
 
-        if (!parts || parts.toLowerCase() === 'status' || parts.toLowerCase() === 'my') {
+        if (!rawInput || rawInput.toLowerCase() === 'status' || rawInput.toLowerCase() === 'my') {
           // Check active reminder status
           const rawData = await redisCommand('GET', `reminder:${chatId}`);
           if (rawData) {
             const reminder = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
-            await sendTelegramMessage(chatId, `⏰ Active Reminder: You are currently receiving daily schedule reminders for '${reminder.name}' every morning at 08:00 WIB.`);
+            const timeStr = reminder.time || '08:00';
+            const freqStr = reminder.freq === 'daily' ? 'Setiap Hari (Daily)' : `Setiap hari ${reminder.freq.toUpperCase()}`;
+            await sendTelegramMessage(
+              chatId,
+              `⏰ Active Reminder:\n\n- Nama: '${reminder.name}'\n- Jam: ${timeStr} WIB\n- Frekuensi: ${freqStr}`
+            );
           } else {
-            await sendTelegramMessage(chatId, `❌ You have no active reminders.\n\nTo set a daily reminder, type:\n/remind YourName\nExample: /remind Hanif`);
+            await sendTelegramMessage(
+              chatId,
+              `❌ You have no active reminders.\n\nTo set a custom reminder, type:\n/remind <Nama> [Jam] [Hari]\n\nExamples:\n- /remind Hanif\n- /remind Hanif 07:30\n- /remind Hanif 08:00 senin\n- /remind 'Fernando' 09:00 jumat`
+            );
           }
           return res.status(200).json({ ok: true });
         }
 
-        if (parts.toLowerCase() === 'off' || parts.toLowerCase() === 'stop' || parts.toLowerCase() === 'delete') {
+        if (rawInput.toLowerCase() === 'off' || rawInput.toLowerCase() === 'stop' || rawInput.toLowerCase() === 'delete') {
           // Remove active reminder
           await redisCommand('DEL', `reminder:${chatId}`);
           await redisCommand('SREM', 'reminders_list', String(chatId));
-          await sendTelegramMessage(chatId, `🛑 Your daily schedule reminder has been turned off.`);
+          await sendTelegramMessage(chatId, `🛑 Your schedule reminder has been turned off.`);
           return res.status(200).json({ ok: true });
         }
 
-        // Set reminder for specified name
-        const nameToRemind = parts;
+        // Parse user reminder configuration
+        const { name, time, freq } = parseReminderInput(rawInput);
+
+        if (!name) {
+          await sendTelegramMessage(chatId, `❌ Please specify a valid name for reminder.\nExample: /remind Hanif 08:00 senin`);
+          return res.status(200).json({ ok: true });
+        }
+
         const reminderPayload = JSON.stringify({
           chatId: String(chatId),
-          name: nameToRemind,
+          name: name,
+          time: time,
+          freq: freq,
           createdAt: new Date().toISOString()
         });
 
         await redisCommand('SET', `reminder:${chatId}`, reminderPayload);
         await redisCommand('SADD', 'reminders_list', String(chatId));
 
+        const freqDisplay = freq === 'daily' ? 'setiap hari' : `setiap hari ${freq.toUpperCase()}`;
+
         await sendTelegramMessage(
           chatId,
-          `✅ Reminder set successfully!\n\nYou will automatically receive daily schedule updates for '${nameToRemind}' every morning at 08:00 WIB.\n\nCommands:\n- /remind status (Check status)\n- /remind off (Turn off reminder)`
+          `✅ Reminder set successfully!\n\n- Nama Karyawan: '${name}'\n- Jam Reminder: ${time} WIB\n- Jadwal: ${freqDisplay}\n\nPerintah:\n- /remind status (Cek status)\n- /remind off (Matikan reminder)`
         );
         return res.status(200).json({ ok: true });
       }
 
       // Default slash command help
-      const commandResponse = "Please type your name directly without any slashes to search for your schedule. Example: Hanif\n\nOr set a daily reminder:\n/remind YourName (Example: /remind Hanif)";
+      const commandResponse = "Please type your name directly without any slashes to search for your schedule. Example: Hanif\n\nOr set a custom reminder:\n/remind <Nama> [Jam] [Hari]\nExample: /remind Hanif 08:00 senin";
       await sendTelegramMessage(chatId, commandResponse);
       return res.status(200).json({ ok: true });
     }
@@ -401,7 +411,6 @@ async function handler(req, res) {
     return res.status(200).json({ ok: true });
   } catch (error) {
     console.error('Unhandled webhook error:', error);
-    // Always return HTTP 200 to Telegram to prevent retries
     return res.status(200).json({ ok: false, error: error.message });
   }
 }

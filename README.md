@@ -12,7 +12,7 @@ A serverless Node.js Telegram Bot deployed on **Vercel** that fetches bi-weekly 
   - **Partial Search**: `fernando` -> matches `Fernando`, `Vicko Fernando`, etc. (`ilike.*query*`)
   - **Exact Search**: `'fernando'` or `"fernando"` -> matches only exact name `Fernando` (`ilike.query`)
 - 📅 **Smart Date Grouping**: Automatically combines multiple project assignments on the same day into a single clean line.
-- ⏰ **Automated Daily Reminders**: Powered by **Vercel KV / Upstash Redis** and **Vercel Cron**. Users can subscribe to automated daily schedule notifications sent every morning at 08:00 WIB.
+- ⏰ **Customizable Reminders**: Powered by **Vercel KV / Upstash Redis** and **Vercel Cron**. Users can set custom reminder times (e.g. `07:30`, `08:00`) and choose frequencies (Daily or Specific Days like `senin`, `jumat`).
 - 🌐 **Indonesian Localization**: Strict UTC date parsing preventing timezone shifting (`Senin, 3 Agustus 2026`).
 - 🛠️ **Local Testing Utilities**: Built-in dev server (`npm run dev`) and CLI test runner (`npm run test:local <name>`).
 
