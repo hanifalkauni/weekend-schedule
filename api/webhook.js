@@ -230,45 +230,76 @@ function formatScheduleList(userQuery, schedules) {
 /**
  * Parses flexible reminder inputs (Name, Time, Frequency/Day).
  * Examples:
- *  "Hanif" -> { name: "Hanif", time: "08:00", freq: "daily" }
- *  "Hanif 07:30" -> { name: "Hanif", time: "07:30", freq: "daily" }
+ *  "hanif 13:20" -> { name: "hanif", time: "13:20", freq: "daily" }
+ *  "'Fernando' 13:20" -> { name: "'Fernando'", time: "13:20", freq: "daily" }
  *  "Hanif 08:00 senin" -> { name: "Hanif", time: "08:00", freq: "senin" }
  *  "'Fernando' 09:00 jumat" -> { name: "'Fernando'", time: "09:00", freq: "jumat" }
  */
 function parseReminderInput(inputText) {
   let time = '08:00';
   let freq = 'daily';
-  let name = inputText.trim();
+  let input = inputText.trim();
 
   const VALID_DAYS = ['daily', 'setiap hari', 'senin', 'selasa', 'rabu', 'kamis', 'jumat', 'sabtu', 'minggu', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 
-  const tokens = name.split(/\s+/);
+  // Check if input has quoted name at the start e.g. 'Fernando' 13:20
+  const quotedMatch = input.match(/^(['"][^'"]+['"])\s*(.*)$/);
+  let name = '';
+  let tokens = [];
 
-  // Check if last token is frequency/day
-  const lastTokenLower = tokens[tokens.length - 1]?.toLowerCase();
-  if (tokens.length >= 2 && VALID_DAYS.includes(lastTokenLower)) {
-    let day = lastTokenLower;
-    if (day === 'setiap hari') day = 'daily';
-    const dayMap = {
-      monday: 'senin', tuesday: 'selasa', wednesday: 'rabu',
-      thursday: 'kamis', friday: 'jumat', saturday: 'sabtu', sunday: 'minggu'
-    };
-    freq = dayMap[day] || day;
-    tokens.pop();
+  if (quotedMatch) {
+    name = quotedMatch[1].trim();
+    tokens = quotedMatch[2] ? quotedMatch[2].trim().split(/\s+/) : [];
+    
+    for (const tok of tokens) {
+      if (!tok) continue;
+      const tokLower = tok.toLowerCase();
+      const timeRegex = /^([0-1]?[0-9]|2[0-3]):([0-5][0-9])$/;
+
+      if (VALID_DAYS.includes(tokLower)) {
+        let day = tokLower;
+        if (day === 'setiap hari') day = 'daily';
+        const dayMap = {
+          monday: 'senin', tuesday: 'selasa', wednesday: 'rabu',
+          thursday: 'kamis', friday: 'jumat', saturday: 'sabtu', sunday: 'minggu'
+        };
+        freq = dayMap[day] || day;
+      } else if (timeRegex.test(tok)) {
+        const match = tok.match(timeRegex);
+        const hour = match[1].padStart(2, '0');
+        const min = match[2];
+        time = `${hour}:${min}`;
+      }
+    }
+  } else {
+    tokens = input.split(/\s+/);
+
+    // Check if last token is day/freq
+    const lastTokenLower = tokens[tokens.length - 1]?.toLowerCase();
+    if (tokens.length >= 2 && VALID_DAYS.includes(lastTokenLower)) {
+      let day = lastTokenLower;
+      if (day === 'setiap hari') day = 'daily';
+      const dayMap = {
+        monday: 'senin', tuesday: 'selasa', wednesday: 'rabu',
+        thursday: 'kamis', friday: 'jumat', saturday: 'sabtu', sunday: 'minggu'
+      };
+      freq = dayMap[day] || day;
+      tokens.pop();
+    }
+
+    // Check if current last token is time HH:mm
+    const potentialTime = tokens[tokens.length - 1];
+    const timeRegex = /^([0-1]?[0-9]|2[0-3]):([0-5][0-9])$/;
+    if (tokens.length >= 2 && timeRegex.test(potentialTime)) {
+      const match = potentialTime.match(timeRegex);
+      const hour = match[1].padStart(2, '0');
+      const min = match[2];
+      time = `${hour}:${min}`;
+      tokens.pop();
+    }
+
+    name = tokens.join(' ').trim();
   }
-
-  // Check if current last token is time HH:mm
-  const potentialTime = tokens[tokens.length - 1];
-  const timeRegex = /^([0-1]?[0-9]|2[0-3]):([0-5][0-9])$/;
-  if (tokens.length >= 2 && timeRegex.test(potentialTime)) {
-    const match = potentialTime.match(timeRegex);
-    const hour = match[1].padStart(2, '0');
-    const min = match[2];
-    time = `${hour}:${min}`;
-    tokens.pop();
-  }
-
-  name = tokens.join(' ').trim();
 
   return { name, time, freq };
 }
