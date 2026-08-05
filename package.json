@@ -1,0 +1,14 @@
+{
+  "name": "telegram-schedule-bot",
+  "version": "1.0.0",
+  "description": "Telegram Bot Serverless Webhook for fetching bi-weekly project schedules from Supabase",
+  "main": "api/webhook.js",
+  "scripts": {
+    "start": "node api/webhook.js",
+    "dev": "node server.js",
+    "test:local": "node test-local.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

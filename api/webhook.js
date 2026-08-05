@@ -1,0 +1,216 @@
+/**
+ * Telegram Project Schedule Bot - Vercel Serverless Webhook Handler
+ *
+ * Spec: CONTEXT.md
+ */
+
+// --- Helper Functions ---
+
+/**
+ * Calculates Monday of the current week (UTC).
+ * @param {Date} [d=new Date()]
+ * @returns {Date}
+ */
+function getMondayOfCurrentWeek(d = new Date()) {
+  const date = new Date(d);
+  const day = date.getUTCDay(); // 0: Sun, 1: Mon, ..., 6: Sat
+  const diff = day === 0 ? -6 : 1 - day;
+  date.setUTCDate(date.getUTCDate() + diff);
+  return date;
+}
+
+/**
+ * Calculates Sunday 4 weeks ahead from the current week's Monday (UTC).
+ * @param {Date} mondayDate
+ * @returns {Date}
+ */
+function getSundayFourWeeksAhead(mondayDate) {
+  const date = new Date(mondayDate);
+  // Current week Sunday is +6 days. 4 weeks ahead is + (4 * 7 = 28) days.
+  // Total offset from Monday = 34 days.
+  date.setUTCDate(date.getUTCDate() + 34);
+  return date;
+}
+
+/**
+ * Formats a Date object to YYYY-MM-DD ISO date string.
+ * @param {Date} date
+ * @returns {string}
+ */
+function formatDateISO(date) {
+  return date.toISOString().split('T')[0];
+}
+
+/**
+ * Formats a YYYY-MM-DD date string into Indonesian formatted date:
+ * {Hari}, {DD} {Nama_Bulan} {YYYY} (e.g. "Senin, 13 Juli 2026")
+ * Uses strict UTC date parsing as per CONTEXT.md specs.
+ * @param {string} dateStr
+ * @returns {string}
+ */
+function formatDateID(dateStr) {
+  if (!dateStr) return '';
+  const fullIso = dateStr.includes('T') ? dateStr : `${dateStr}T00:00:00Z`;
+  const date = new Date(fullIso);
+
+  if (isNaN(date.getTime())) return dateStr;
+
+  const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+  const months = [
+    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+  ];
+
+  const dayName = days[date.getUTCDay()];
+  const dayNum = date.getUTCDate();
+  const monthName = months[date.getUTCMonth()];
+  const year = date.getUTCFullYear();
+
+  return `${dayName}, ${dayNum} ${monthName} ${year}`;
+}
+
+/**
+ * Sends a message to Telegram Chat via Bot API.
+ * @param {number|string} chatId
+ * @param {string} text
+ */
+async function sendTelegramMessage(chatId, text) {
+  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  if (!botToken) {
+    console.error('TELEGRAM_BOT_TOKEN environment variable is missing.');
+    return;
+  }
+
+  const url = `https://api.telegram.org/bot${botToken}/sendMessage`;
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      chat_id: chatId,
+      text: text
+    })
+  });
+
+  if (!response.ok) {
+    const errText = await response.text();
+    console.error(`Telegram API Error [${response.status}]:`, errText);
+  }
+}
+
+/**
+ * Queries Supabase REST API for schedule records matching user query within the date window.
+ * @param {string} userQuery
+ * @returns {Promise<Array>}
+ */
+async function fetchSchedules(userQuery) {
+  const supabaseUrl = process.env.SUPABASE_URL;
+  const supabaseApiKey = process.env.SUPABASE_API_KEY;
+  const supabaseAuth = process.env.SUPABASE_AUTHORIZATION_KEY || (supabaseApiKey ? `Bearer ${supabaseApiKey}` : '');
+
+  if (!supabaseUrl || !supabaseApiKey) {
+    throw new Error('Supabase environment variables (SUPABASE_URL, SUPABASE_API_KEY) are missing.');
+  }
+
+  const monday = getMondayOfCurrentWeek();
+  const sundayFourWeeks = getSundayFourWeeksAhead(monday);
+
+  const startDate = formatDateISO(monday);
+  const endDate = formatDateISO(sundayFourWeeks);
+
+  const selectParam = encodeURIComponent('date,employee_nik,project_name,employees!inner(name)');
+  const ilikeParam = encodeURIComponent(`*${userQuery}*`);
+
+  const queryUrl = `${supabaseUrl}/rest/v1/schedules?select=${selectParam}&date=gte.${startDate}&date=lte.${endDate}&employees.name=ilike.${ilikeParam}&order=date.asc`;
+
+  const response = await fetch(queryUrl, {
+    method: 'GET',
+    headers: {
+      'apikey': supabaseApiKey,
+      'Authorization': supabaseAuth,
+      'Content-Type': 'application/json'
+    }
+  });
+
+  if (!response.ok) {
+    const errorBody = await response.text();
+    throw new Error(`Supabase REST API Error [${response.status}]: ${errorBody}`);
+  }
+
+  return await response.json();
+}
+
+/**
+ * Formats schedule list into Telegram response text.
+ * @param {string} userQuery
+ * @returns {string}
+ */
+function formatScheduleList(userQuery, schedules) {
+  if (!schedules || schedules.length === 0) {
+    return `Sorry, no schedule found for '${userQuery}'.`;
+  }
+
+  const lines = schedules.map(item => {
+    const employeeName = Array.isArray(item.employees)
+      ? item.employees[0]?.name
+      : (item.employees?.name || 'Unknown');
+    const projectName = item.project_name || 'N/A';
+    const formattedDate = formatDateID(item.date);
+
+    return `${employeeName} - ${projectName} | ${formattedDate}`;
+  });
+
+  return `Schedule Found For ${userQuery}:\n${lines.join('\n')}`;
+}
+
+// --- Main Handler ---
+
+module.exports = async function handler(req, res) {
+  try {
+    // Basic health check for GET requests
+    if (req.method === 'GET') {
+      return res.status(200).send('Telegram Schedule Bot Webhook is active.');
+    }
+
+    if (req.method !== 'POST') {
+      return res.status(405).json({ error: 'Method Not Allowed' });
+    }
+
+    // Safely parse body if sent as string
+    const update = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
+    const message = update?.message || update?.edited_message;
+
+    if (!message || !message.chat || !message.chat.id) {
+      return res.status(200).json({ ok: true, message: 'No valid message received' });
+    }
+
+    const chatId = message.chat.id;
+    const text = message.text ? message.text.trim() : '';
+
+    if (!text) {
+      return res.status(200).json({ ok: true, message: 'Empty message text' });
+    }
+
+    // Case 1: Command (e.g. /start, /help)
+    if (text.startsWith('/')) {
+      const commandResponse = "Please type your name directly without any slashes to search for your schedule. Example: Hanif";
+      await sendTelegramMessage(chatId, commandResponse);
+      return res.status(200).json({ ok: true });
+    }
+
+    // Case 2: Name Query
+    try {
+      const schedules = await fetchSchedules(text);
+      const replyMessage = formatScheduleList(text, schedules);
+      await sendTelegramMessage(chatId, replyMessage);
+    } catch (queryError) {
+      console.error('Error fetching schedules:', queryError);
+      await sendTelegramMessage(chatId, `Sorry, an error occurred while searching schedule for '${text}'.`);
+    }
+
+    return res.status(200).json({ ok: true });
+  } catch (error) {
+    console.error('Unhandled webhook error:', error);
+    // Always return HTTP 200 to Telegram to prevent retries
+    return res.status(200).json({ ok: false, error: error.message });
+  }
+};
