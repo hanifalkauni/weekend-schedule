@@ -28,50 +28,43 @@ async function handler(req, res) {
     const reqUrl = req.url || '/api/schedules';
     const urlObj = new URL(reqUrl, `http://${host}`);
 
+    const isDebug = process.env.APP_DEBUG === 'true' || process.env.APP_DEBUG === '1';
+
     const q = urlObj.searchParams.get('q') || req.query?.q || '';
     const type = urlObj.searchParams.get('type') || req.query?.type || '';
     const filter = urlObj.searchParams.get('filter') || req.query?.filter || 'all';
 
+    let data = [];
+
     if (filter === 'today') {
       const todayISO = formatDateISO(getWibDate());
-      const data = await fetchSchedulesByDateRange(todayISO);
-      return res.status(200).json({ ok: true, data });
-    }
-
-    if (filter === 'tomorrow') {
+      data = await fetchSchedulesByDateRange(todayISO);
+    } else if (filter === 'tomorrow') {
       const tomWib = getWibDate();
       tomWib.setUTCDate(tomWib.getUTCDate() + 1);
       const tomISO = formatDateISO(tomWib);
-      const data = await fetchSchedulesByDateRange(tomISO);
-      return res.status(200).json({ ok: true, data });
-    }
-
-    if (filter === 'weekend') {
+      data = await fetchSchedulesByDateRange(tomISO);
+    } else if (filter === 'weekend') {
       const monday = getMondayOfCurrentWeek();
       const sat = new Date(monday); sat.setUTCDate(sat.getUTCDate() + 5);
       const sun = new Date(monday); sun.setUTCDate(sun.getUTCDate() + 6);
-      const data = await fetchSchedulesByDateRange(formatDateISO(sat), formatDateISO(sun));
-      return res.status(200).json({ ok: true, data });
-    }
-
-    if (filter === 'thisweek') {
+      data = await fetchSchedulesByDateRange(formatDateISO(sat), formatDateISO(sun));
+    } else if (filter === 'thisweek') {
       const monday = getMondayOfCurrentWeek();
       const sun = new Date(monday); sun.setUTCDate(sun.getUTCDate() + 6);
-      const data = await fetchSchedulesByDateRange(formatDateISO(monday), formatDateISO(sun));
-      return res.status(200).json({ ok: true, data });
+      data = await fetchSchedulesByDateRange(formatDateISO(monday), formatDateISO(sun));
+    } else if (type === 'project' && q) {
+      data = await fetchSchedulesByProject(q);
+    } else {
+      const searchQuery = q ? q.trim() : '';
+      data = await fetchSchedules(searchQuery);
     }
 
-    if (type === 'project' && q) {
-      const data = await fetchSchedulesByProject(q);
-      return res.status(200).json({ ok: true, data });
-    }
-
-    const searchQuery = q ? q.trim() : '';
-    const data = await fetchSchedules(searchQuery);
-    return res.status(200).json({ ok: true, data });
+    return res.status(200).json({ ok: true, debugEnabled: isDebug, data });
   } catch (err) {
     console.error('Error in /api/schedules:', err);
-    return res.status(500).json({ ok: false, error: err.message || String(err), details: String(err.stack || '') });
+    const isDebug = process.env.APP_DEBUG === 'true' || process.env.APP_DEBUG === '1';
+    return res.status(500).json({ ok: false, debugEnabled: isDebug, error: err.message || String(err), details: String(err.stack || '') });
   }
 }
 

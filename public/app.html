@@ -285,8 +285,9 @@
 
     @keyframes spin { to { transform: rotate(360deg); } }
 
-    /* Debug Box */
+    /* Debug Box (Hidden by default, shown when APP_DEBUG=true or ?debug=true) */
     .debug-box {
+      display: none;
       margin-top: 24px;
       padding: 12px;
       background: rgba(15, 23, 42, 0.9);
@@ -425,6 +426,13 @@
         } catch (parseErr) {
           showEmptyState(`Response bukan JSON (HTTP ${res.status}):\n${responseText.substring(0, 200)}`);
           return;
+        }
+
+        const debugBoxEl = document.querySelector('.debug-box');
+        if (json.debugEnabled || urlParams.get('debug') === 'true') {
+          debugBoxEl.style.display = 'block';
+        } else {
+          debugBoxEl.style.display = 'none';
         }
 
         if (!json.ok || !json.data) {
