@@ -28,19 +28,6 @@ async function handler(req, res) {
     const reqUrl = req.url || '/api/schedules';
     const urlObj = new URL(reqUrl, `http://${host}`);
 
-    // Verify API Secret Token if API_SECRET_TOKEN environment variable is set
-    const apiSecretToken = process.env.API_SECRET_TOKEN;
-    if (apiSecretToken) {
-      const providedToken = req.headers['x-api-token'] ||
-                            urlObj.searchParams.get('token') ||
-                            (req.headers['authorization'] ? req.headers['authorization'].replace(/^Bearer\s+/i, '') : '');
-
-      if (providedToken !== apiSecretToken) {
-        console.warn('Unauthorized API request: Invalid API Secret Token');
-        return res.status(401).json({ ok: false, error: 'Unauthorized: Invalid API Secret Token' });
-      }
-    }
-
     const q = urlObj.searchParams.get('q') || req.query?.q || '';
     const type = urlObj.searchParams.get('type') || req.query?.type || '';
     const filter = urlObj.searchParams.get('filter') || req.query?.filter || 'all';
