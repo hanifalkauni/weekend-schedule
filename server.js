@@ -30,11 +30,19 @@ const server = http.createServer((req, res) => {
     return webhookHandler(req, res);
   }
 
-  if (pathname === '/app' || pathname === '/') {
+  if (pathname === '/app') {
     const appPath = path.join(__dirname, 'public', 'app.html');
     if (fs.existsSync(appPath)) {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       return fs.createReadStream(appPath).pipe(res);
+    }
+  }
+
+  if (pathname === '/') {
+    const indexPath = path.join(__dirname, 'public', 'index.html');
+    if (fs.existsSync(indexPath)) {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return fs.createReadStream(indexPath).pipe(res);
     }
   }
 
