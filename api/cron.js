@@ -11,6 +11,17 @@ const { sendTelegramMessage, formatScheduleList, fetchCombinedWatchlistSchedules
 async function handler(req, res) {
   polyfillResponse(res);
 
+  // Verify Cron Secret if CRON_SECRET environment variable is set
+  const cronSecret = process.env.CRON_SECRET;
+  if (cronSecret) {
+    const authHeader = req.headers['authorization'];
+    const expectedAuth = `Bearer ${cronSecret}`;
+    if (authHeader !== expectedAuth) {
+      console.warn('Unauthorized cron request: Invalid Cron Secret');
+      return res.status(401).json({ error: 'Unauthorized: Invalid Cron Secret' });
+    }
+  }
+
   console.log('⏰ Running Daily 18:00 WIB Cron Job Execution...');
 
   try {

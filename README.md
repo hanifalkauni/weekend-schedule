@@ -121,12 +121,15 @@ npm run dev
    - `SUPABASE_URL`
    - `SUPABASE_API_KEY`
    - `SUPABASE_AUTHORIZATION_KEY`
+   - `TELEGRAM_SECRET_TOKEN` *(Optional Security Token for Telegram Webhook)*
+   - `CRON_SECRET` *(Optional Security Token for Vercel Cron)*
+   - `API_SECRET_TOKEN` *(Optional Security Token for REST API)*
 
-3. **Register Telegram Webhook**:
-   After deployment succeeds, register your Vercel URL with Telegram by opening this link in your browser:
+3. **Register Telegram Webhook (With Secret Token Protection)**:
+   After deployment succeeds, register your Vercel URL with Telegram using secret token protection:
 
    ```text
-   https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/setWebhook?url=https://<YOUR-VERCEL-DOMAIN>.vercel.app/api/webhook
+   https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/setWebhook?url=https://<YOUR-VERCEL-DOMAIN>.vercel.app/api/webhook&secret_token=<YOUR_TELEGRAM_SECRET_TOKEN>
    ```
 
 ---

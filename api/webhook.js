@@ -73,6 +73,16 @@ async function handler(req, res) {
       return schedulesHandler(req, res);
     }
 
+    // Verify Telegram Secret Token if TELEGRAM_SECRET_TOKEN environment variable is set
+    const telegramSecretToken = process.env.TELEGRAM_SECRET_TOKEN;
+    if (telegramSecretToken) {
+      const secretHeader = req.headers['x-telegram-bot-api-secret-token'];
+      if (secretHeader !== telegramSecretToken) {
+        console.warn('Unauthorized webhook request: Invalid Telegram Secret Token');
+        return res.status(401).json({ error: 'Unauthorized: Invalid Secret Token' });
+      }
+    }
+
     if (req.method === 'GET') {
       return res.status(200).send('Telegram Schedule Bot Webhook is active.');
     }
@@ -328,7 +338,7 @@ async function handler(req, res) {
       return res.status(200).json({ ok: true });
     }
 
-    // Case 2: Name Query Search (No Mini App Button attached for standard queries)
+    // Case 2: Name Query Search
     try {
       const schedules = await fetchSchedules(text);
       const replyMessage = formatScheduleList(text, schedules);

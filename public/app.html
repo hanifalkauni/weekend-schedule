@@ -384,7 +384,13 @@
       try {
         const origin = window.location.origin || '';
         const timestamp = Date.now();
+        const urlParams = new URLSearchParams(window.location.search);
+        const token = urlParams.get('token') || '';
+
         let apiUrl = `${origin}/api/schedules?_t=${timestamp}&`;
+        if (token) {
+          apiUrl += `token=${encodeURIComponent(token)}&`;
+        }
         if (currentFilter && currentFilter !== 'all') {
           apiUrl += `filter=${currentFilter}&`;
         }
@@ -394,9 +400,14 @@
 
         logDebug(`API Fetching: ${apiUrl}`);
 
+        const headers = { 'Cache-Control': 'no-cache' };
+        if (token) {
+          headers['X-API-Token'] = token;
+        }
+
         const res = await fetch(apiUrl, {
           cache: 'no-store',
-          headers: { 'Cache-Control': 'no-cache' }
+          headers: headers
         });
 
         const responseText = await res.text();

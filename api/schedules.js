@@ -13,7 +13,7 @@ async function handler(req, res) {
   // Set CORS headers for Telegram Mini App client requests
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-API-Token, Authorization');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -27,6 +27,19 @@ async function handler(req, res) {
     const host = req.headers.host || 'localhost';
     const reqUrl = req.url || '/api/schedules';
     const urlObj = new URL(reqUrl, `http://${host}`);
+
+    // Verify API Secret Token if API_SECRET_TOKEN environment variable is set
+    const apiSecretToken = process.env.API_SECRET_TOKEN;
+    if (apiSecretToken) {
+      const providedToken = req.headers['x-api-token'] ||
+                            urlObj.searchParams.get('token') ||
+                            (req.headers['authorization'] ? req.headers['authorization'].replace(/^Bearer\s+/i, '') : '');
+
+      if (providedToken !== apiSecretToken) {
+        console.warn('Unauthorized API request: Invalid API Secret Token');
+        return res.status(401).json({ ok: false, error: 'Unauthorized: Invalid API Secret Token' });
+      }
+    }
 
     const q = urlObj.searchParams.get('q') || req.query?.q || '';
     const type = urlObj.searchParams.get('type') || req.query?.type || '';
