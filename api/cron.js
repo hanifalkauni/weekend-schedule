@@ -46,7 +46,8 @@ async function handler(req, res) {
 
           if (Array.isArray(watchNames) && watchNames.length > 0) {
             const replyMessage = await fetchCombinedWatchlistSchedules(watchNames);
-            await sendTelegramMessage(chatId, `⏰ Daily Team Watchlist Reminder (18:00 WIB):\n\n${replyMessage}`);
+            const reminderText = `⏰ [REMINDER] Daily Team Watchlist (18:00 WIB):\n\n${replyMessage}`;
+            await sendTelegramMessage(chatId, reminderText);
             processedCount++;
           } else {
             const rawData = await redisCommand('GET', `reminder:${chatId}`);
@@ -57,7 +58,8 @@ async function handler(req, res) {
               if (name) {
                 const schedules = await fetchSchedules(name);
                 const replyMessage = formatScheduleList(name, schedules);
-                await sendTelegramMessage(chatId, replyMessage);
+                const reminderText = `⏰ [REMINDER] Daily Schedule (18:00 WIB):\n\n${replyMessage}`;
+                await sendTelegramMessage(chatId, reminderText);
                 processedCount++;
               }
             }
