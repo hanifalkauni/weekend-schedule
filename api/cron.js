@@ -64,6 +64,13 @@ async function handler(req, res) {
           }
         } catch (err) {
           console.error(`Error processing reminder for chat ${chatId}:`, err);
+          // Self-cleaning: If bot is blocked (403) or chat not found (400), clean up stale database entries automatically!
+          if (err.message && (err.message.includes('403') || err.message.includes('400') || err.message.includes('blocked') || err.message.includes('not found'))) {
+            console.log(`🧹 Self-cleaning stale reminder for inactive chatId ${chatId}...`);
+            await redisCommand('SREM', 'reminders_list', String(chatId));
+            await redisCommand('DEL', `reminder:${chatId}`);
+            await redisCommand('DEL', `watchlist:${chatId}`);
+          }
         }
       })
     );
