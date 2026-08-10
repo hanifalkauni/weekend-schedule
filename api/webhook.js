@@ -16,6 +16,7 @@ const {
   generateIcsCalendar
 } = require('../lib/telegram');
 const schedulesHandler = require('./schedules');
+const cronHandler = require('./cron');
 
 const HELP_MESSAGE = 
 `🤖 Telegram Project Schedule Bot - Panduan Penggunaan
@@ -67,7 +68,13 @@ async function handler(req, res) {
   try {
     const reqUrl = req.url || '';
 
-    // Route Delegation: If request url is for /api/schedules, delegate directly to schedulesHandler
+    // Route Delegation 1: If request url is for /api/cron, delegate directly to cronHandler
+    if (reqUrl.includes('/api/cron')) {
+      console.log('Delegating /api/cron request to cronHandler...');
+      return cronHandler(req, res);
+    }
+
+    // Route Delegation 2: If request url is for /api/schedules, delegate directly to schedulesHandler
     if (reqUrl.includes('/api/schedules') || reqUrl.includes('filter=') || (reqUrl.includes('/api/') && reqUrl.includes('q='))) {
       console.log('Delegating /api/schedules request to schedulesHandler...');
       return schedulesHandler(req, res);
