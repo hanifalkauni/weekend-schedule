@@ -23,6 +23,7 @@ const HELP_MESSAGE =
 
 📌 1. Pencarian Jadwal Karyawan
 • Ketik nama langsung: Hanif
+• Ketik beberapa nama sekaligus (pisahkan koma): Hanif, Naufal, Reza
 • Pencarian nama persis (Exact Match): 'Fernando'
 
 📌 2. Shortcut Filter Jadwal Cepat
@@ -364,8 +365,17 @@ async function handler(req, res) {
       return res.status(200).json({ ok: true });
     }
 
-    // Case 2: Name Query Search
+    // Case 2: Name Query Search (Single or Multiple Names separated by comma)
     try {
+      if (text.includes(',')) {
+        const names = text.split(',').map(n => n.trim()).filter(n => n.length > 0);
+        if (names.length > 1) {
+          const combinedMsg = await fetchCombinedWatchlistSchedules(names);
+          await sendTelegramMessage(chatId, combinedMsg);
+          return res.status(200).json({ ok: true });
+        }
+      }
+
       const schedules = await fetchSchedules(text);
       const replyMessage = formatScheduleList(text, schedules);
       await sendTelegramMessage(chatId, replyMessage);
