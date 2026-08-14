@@ -239,11 +239,16 @@ async function handler(req, res) {
           const monISO = formatDateISO(monday);
           const sunISO = formatDateISO(sunday);
 
-          const allSchedules = await fetchSchedules(rawQuery);
+          // Fetch all schedules for the entire week from Monday to Sunday
+          const allWeekSchedules = await fetchSchedulesByDateRange(monISO, sunISO);
 
-          // Filter schedules within this week's date range (monISO to sunISO)
-          const thisWeekSchedules = (allSchedules || []).filter(item => {
-            return item.date >= monISO && item.date <= sunISO;
+          // Filter by employee name (case-insensitive)
+          const cleanQuery = rawQuery.replace(/['"]/g, '').trim().toLowerCase();
+          const thisWeekSchedules = (allWeekSchedules || []).filter(item => {
+            const empName = Array.isArray(item.employees)
+              ? item.employees[0]?.name
+              : (item.employees?.name || '');
+            return empName.toLowerCase().includes(cleanQuery);
           });
 
           if (!thisWeekSchedules || thisWeekSchedules.length === 0) {
