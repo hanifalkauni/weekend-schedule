@@ -138,7 +138,7 @@ async function handler(req, res) {
         if (!schedules || schedules.length === 0) {
           await sendTelegramMessage(chatId, `📅 No schedules found for Today (${formattedTitleDate}).`);
         } else {
-          const reply = formatScheduleListWithHeader(`📅 Schedules For Today (${formattedTitleDate}):`, schedules, false);
+          const reply = formatScheduleListWithHeader(`📅 Schedules For Today (${formattedTitleDate}):`, schedules, true);
           await sendTelegramMessage(chatId, reply);
         }
         return res.status(200).json({ ok: true });
@@ -156,7 +156,7 @@ async function handler(req, res) {
         if (!schedules || schedules.length === 0) {
           await sendTelegramMessage(chatId, `📅 No schedules found for Tomorrow (${formattedTitleDate}).`);
         } else {
-          const reply = formatScheduleListWithHeader(`📅 Schedules For Tomorrow (${formattedTitleDate}):`, schedules, false);
+          const reply = formatScheduleListWithHeader(`📅 Schedules For Tomorrow (${formattedTitleDate}):`, schedules, true);
           await sendTelegramMessage(chatId, reply);
         }
         return res.status(200).json({ ok: true });
