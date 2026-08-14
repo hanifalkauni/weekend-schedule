@@ -19,6 +19,9 @@ console.log(`- SUPABASE_URL: ${process.env.SUPABASE_URL ? 'Loaded ✅' : 'Missin
 
 const mockReq = {
   method: 'POST',
+  headers: {
+    'x-telegram-bot-api-secret-token': process.env.TELEGRAM_SECRET_TOKEN || ''
+  },
   body: {
     message: {
       chat: { id: 123456789 },

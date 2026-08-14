@@ -83,7 +83,7 @@ async function handler(req, res) {
     // Verify Telegram Secret Token if TELEGRAM_SECRET_TOKEN environment variable is set
     const telegramSecretToken = process.env.TELEGRAM_SECRET_TOKEN;
     if (telegramSecretToken) {
-      const secretHeader = req.headers['x-telegram-bot-api-secret-token'];
+      const secretHeader = req.headers ? req.headers['x-telegram-bot-api-secret-token'] : undefined;
       if (secretHeader !== telegramSecretToken) {
         console.warn('Unauthorized webhook request: Invalid Telegram Secret Token');
         return res.status(401).json({ error: 'Unauthorized: Invalid Secret Token' });
