@@ -31,6 +31,7 @@ const HELP_MESSAGE =
 • /tomorrow atau /besok : Jadwal tim BESOK
 • /weekend atau /akhirpekan : Jadwal proyek Sabtu & Minggu
 • /thisweek atau /mingguini : Ringkasan jadwal tim minggu ini
+• /myweek <Nama> atau /jadwalsaya <Nama> : Jadwal seseorang minggu ini saja
 
 📌 3. Pencarian Berdasarkan Proyek
 • /project <NamaProyek> : Cari anggota yang bertugas di proyek
@@ -219,6 +220,42 @@ async function handler(req, res) {
           await sendTelegramMessage(chatId, reply);
         }
 
+        return res.status(200).json({ ok: true });
+      }
+
+      // Feature: /myweek, /jadwalsaya
+      if (lowerText.startsWith('/myweek') || lowerText.startsWith('/jadwalsaya')) {
+        const rawQuery = text.split(' ').slice(1).join(' ').trim();
+        if (!rawQuery) {
+          await sendTelegramMessage(chatId, `📊 Silakan masukkan nama Anda.\n\nContoh:\n/myweek Hanif\n/myweek 'Fernando'`);
+          return res.status(200).json({ ok: true });
+        }
+
+        try {
+          const monday = getMondayOfCurrentWeek();
+          const sunday = new Date(monday);
+          sunday.setUTCDate(sunday.getUTCDate() + 6);
+
+          const monISO = formatDateISO(monday);
+          const sunISO = formatDateISO(sunday);
+
+          const allSchedules = await fetchSchedules(rawQuery);
+
+          // Filter schedules within this week's date range (monISO to sunISO)
+          const thisWeekSchedules = (allSchedules || []).filter(item => {
+            return item.date >= monISO && item.date <= sunISO;
+          });
+
+          if (!thisWeekSchedules || thisWeekSchedules.length === 0) {
+            await sendTelegramMessage(chatId, `📆 Tidak ada jadwal ditemukan untuk '${rawQuery}' minggu ini (${formatDateID(monISO)} - ${formatDateID(sunISO)}).`);
+          } else {
+            const reply = formatScheduleListWithHeader(`📆 Jadwal Minggu Ini untuk '${rawQuery}' (${formatDateID(monISO)} - ${formatDateID(sunISO)}):`, thisWeekSchedules, false);
+            await sendTelegramMessage(chatId, reply);
+          }
+        } catch (err) {
+          console.error('Error in /myweek command:', err);
+          await sendTelegramMessage(chatId, `Sorry, an error occurred while searching schedule for '${rawQuery}'.`);
+        }
         return res.status(200).json({ ok: true });
       }
 
