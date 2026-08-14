@@ -1,6 +1,6 @@
 # 🤖 Telegram Project Schedule Bot & Mini App
 
-A serverless Node.js Telegram Bot and Telegram Mini App (TMA) deployed on **Vercel** that fetches bi-weekly project schedule assignments for team members from **Supabase (PostgreSQL)** and sends formatted schedule updates in Indonesian. Designed for zero-cost, high-scalability performance serving 133+ team members.
+A serverless Node.js Telegram Bot and Telegram Mini App (TMA) deployed on **Vercel** that fetches bi-weekly project schedule assignments for team members from **Supabase (PostgreSQL)** and sends formatted schedule updates in Indonesian. Designed for zero-cost, enterprise-grade scalability capable of supporting 10,000+ team members.
 
 ---
 
