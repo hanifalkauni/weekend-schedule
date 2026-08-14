@@ -182,7 +182,7 @@ async function handler(req, res) {
         return res.status(200).json({ ok: true });
       }
 
-      // Feature 1: /thisweek, /mingguini
+      // Feature 1: /thisweek, /mingguini (Grouped & sent per day)
       if (lowerText === '/thisweek' || lowerText === '/mingguini') {
         const monday = getMondayOfCurrentWeek();
         const sunday = new Date(monday);
@@ -194,11 +194,30 @@ async function handler(req, res) {
         const schedules = await fetchSchedulesByDateRange(monISO, sunISO);
 
         if (!schedules || schedules.length === 0) {
-          await sendTelegramMessage(chatId, `📆 No schedules found for This Week.`);
-        } else {
-          const reply = formatScheduleListWithHeader(`📆 Schedules For This Week (${formatDateID(monISO)} - ${formatDateID(sunISO)}):`, schedules, true);
+          await sendTelegramMessage(chatId, `📆 Tidak ada jadwal ditemukan untuk minggu ini (${formatDateID(monISO)} - ${formatDateID(sunISO)}).`);
+          return res.status(200).json({ ok: true });
+        }
+
+        // Group schedules by date
+        const dateMap = new Map();
+        for (const item of schedules) {
+          const d = item.date;
+          if (!dateMap.has(d)) {
+            dateMap.set(d, []);
+          }
+          dateMap.get(d).push(item);
+        }
+
+        // Sort dates chronologically and send 1 message per day
+        const sortedDates = Array.from(dateMap.keys()).sort();
+
+        for (const dateStr of sortedDates) {
+          const daySchedules = dateMap.get(dateStr);
+          const formattedTitleDate = formatDateID(dateStr);
+          const reply = formatScheduleListWithHeader(`📅 Jadwal ${formattedTitleDate}:`, daySchedules, false);
           await sendTelegramMessage(chatId, reply);
         }
+
         return res.status(200).json({ ok: true });
       }
 
