@@ -184,19 +184,20 @@ async function handler(req, res) {
 
       // Feature 1: /thisweek, /mingguini
       if (lowerText === '/thisweek' || lowerText === '/mingguini') {
+        const today = getWibDate();
         const monday = getMondayOfCurrentWeek();
         const sunday = new Date(monday);
         sunday.setUTCDate(sunday.getUTCDate() + 6);
 
-        const monISO = formatDateISO(monday);
+        const todayISO = formatDateISO(today);
         const sunISO = formatDateISO(sunday);
 
-        const schedules = await fetchSchedulesByDateRange(monISO, sunISO);
+        const schedules = await fetchSchedulesByDateRange(todayISO, sunISO);
 
         if (!schedules || schedules.length === 0) {
           await sendTelegramMessage(chatId, `📆 No schedules found for This Week.`);
         } else {
-          const reply = formatScheduleListWithHeader(`📆 Schedules For This Week (${formatDateID(monISO)} - ${formatDateID(sunISO)}):`, schedules, true);
+          const reply = formatScheduleListWithHeader(`📆 Schedules For This Week (${formatDateID(todayISO)} - ${formatDateID(sunISO)}):`, schedules, true);
           await sendTelegramMessage(chatId, reply);
         }
         return res.status(200).json({ ok: true });
