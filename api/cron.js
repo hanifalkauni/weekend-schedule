@@ -4,6 +4,7 @@
  */
 
 const { polyfillResponse } = require('../lib/http');
+const { getWibDate } = require('../lib/dates');
 const { redisCommand } = require('../lib/redis');
 const { fetchSchedules } = require('../lib/supabase');
 const { sendTelegramMessage, formatScheduleList, fetchCombinedWatchlistSchedules } = require('../lib/telegram');
@@ -22,7 +23,9 @@ async function handler(req, res) {
     }
   }
 
-  console.log('⏰ Running Daily 18:00 WIB Cron Job Execution...');
+  const currentWib = getWibDate();
+  const currentDayOfWeek = currentWib.getUTCDay(); // 0: Sun, 1: Mon, ..., 6: Sat
+  console.log(`⏰ Running Daily 18:00 WIB Cron Job Execution (WIB Day: ${currentDayOfWeek})...`);
 
   try {
     const chatIds = await redisCommand('SMEMBERS', 'reminders_list');
@@ -54,6 +57,15 @@ async function handler(req, res) {
             if (rawData) {
               const reminder = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
               const name = reminder?.name;
+              const days = reminder?.days;
+
+              // Check if reminder is scheduled for current WIB day
+              if (days && Array.isArray(days) && days.length > 0 && days.length < 7) {
+                if (!days.includes(currentDayOfWeek)) {
+                  console.log(`Skipping reminder for chat ${chatId} because today (Day ${currentDayOfWeek}) is not in scheduled days: [${days.join(', ')}]`);
+                  return;
+                }
+              }
 
               if (name) {
                 const schedules = await fetchSchedules(name);

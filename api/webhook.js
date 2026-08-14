@@ -3,7 +3,7 @@
  */
 
 const { polyfillResponse } = require('../lib/http');
-const { getWibDate, formatDateISO, formatDateID, getMondayOfCurrentWeek } = require('../lib/dates');
+const { getWibDate, formatDateISO, formatDateID, getMondayOfCurrentWeek, parseReminderDays, formatReminderDays } = require('../lib/dates');
 const { redisCommand } = require('../lib/redis');
 const { fetchSchedules, fetchSchedulesByProject, fetchSchedulesByDateRange } = require('../lib/supabase');
 const {
@@ -48,8 +48,10 @@ const HELP_MESSAGE =
   Contoh: /export Hanif atau /export 'Fernando'
 
 📌 6. Reminder Otomatis Harian (18:00 WIB)
-• /remind <Nama> : Berlangganan jadwal harian jam 18:00 WIB
+• /remind <Nama> : Berlangganan harian (default: Setiap Hari)
   Contoh: /remind Hanif
+• /remind <Nama> <Hari> : Berlangganan hari tertentu saja
+  Contoh: /remind Hanif Senin, Jumat atau /remind Hanif weekdays
 • /remind status : Cek status reminder aktif
 • /remind off : Mematikan reminder harian`;
 
@@ -364,14 +366,15 @@ async function handler(req, res) {
           const rawData = await redisCommand('GET', `reminder:${chatId}`);
           if (rawData) {
             const reminder = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
+            const formattedDays = formatReminderDays(reminder.days);
             await sendTelegramMessage(
               chatId,
-              `⏰ Active Reminder:\n\n- Nama: ${reminder.name}\n- Jadwal: Setiap Hari jam 18:00 WIB`
+              `⏰ Active Reminder:\n\n- Nama: ${reminder.name}\n- Hari: ${formattedDays}\n- Jam: 18:00 WIB`
             );
           } else {
             await sendTelegramMessage(
               chatId,
-              `❌ You have no active reminders.\n\nTo set a daily 18:00 WIB reminder, type:\n/remind <Nama>\n\nExamples:\n- /remind Hanif\n- /remind 'Fernando'`
+              `❌ You have no active reminders.\n\nTo set a 18:00 WIB reminder, type:\n/remind <Nama>\n/remind <Nama> <Hari>\n\nExamples:\n- /remind Hanif\n- /remind Hanif Senin, Jumat`
             );
           }
           return res.status(200).json({ ok: true });
@@ -384,11 +387,36 @@ async function handler(req, res) {
           return res.status(200).json({ ok: true });
         }
 
-        const nameToRemind = rawInput;
+        // Parse Name and Days
+        let nameToRemind = rawInput;
+        let daysToRemind = [0, 1, 2, 3, 4, 5, 6];
+
+        const quoteMatch = rawInput.match(/^(['"][^'"]+['"])(.*)$/);
+        if (quoteMatch) {
+          nameToRemind = quoteMatch[1].trim();
+          const daysPart = quoteMatch[2].trim();
+          if (daysPart) {
+            const parsedDays = parseReminderDays(daysPart);
+            if (parsedDays) daysToRemind = parsedDays;
+          }
+        } else {
+          const parts = rawInput.split(' ');
+          if (parts.length > 1) {
+            const possibleDaysStr = parts.slice(1).join(' ');
+            const parsedDays = parseReminderDays(possibleDaysStr);
+            if (parsedDays) {
+              nameToRemind = parts[0].trim();
+              daysToRemind = parsedDays;
+            }
+          }
+        }
+
+        const formattedDaysStr = formatReminderDays(daysToRemind);
 
         const reminderPayload = JSON.stringify({
           chatId: String(chatId),
           name: nameToRemind,
+          days: daysToRemind,
           createdAt: new Date().toISOString()
         });
 
@@ -397,7 +425,7 @@ async function handler(req, res) {
 
         await sendTelegramMessage(
           chatId,
-          `✅ Reminder set successfully!\n\n- Nama Karyawan: ${nameToRemind}\n- Jadwal Reminder: Setiap Hari jam 18:00 WIB\n\nPerintah:\n- /remind status (Cek status)\n- /remind off (Matikan reminder)`
+          `✅ Reminder set successfully!\n\n- Nama Karyawan: ${nameToRemind}\n- Hari Reminder: ${formattedDaysStr}\n- Jam Reminder: 18:00 WIB\n\nPerintah:\n- /remind status (Cek status)\n- /remind off (Matikan reminder)`
         );
         return res.status(200).json({ ok: true });
       }
