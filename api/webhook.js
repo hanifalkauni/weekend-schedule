@@ -53,7 +53,8 @@ const HELP_MESSAGE =
 • /remind <Nama> <Hari> : Berlangganan hari tertentu saja
   Contoh: /remind Hanif Senin, Jumat atau /remind Hanif weekdays
 • /remind status : Cek status reminder aktif
-• /remind off : Mematikan reminder harian`;
+• /remind off : Mematikan reminder harian
+• Bonus Weekday (Senin-Jumat): Disertai pengingat link Checkout WFH & Team Utilization Tracker (khusus BE & QA)`;
 
 const MINI_APP_BUTTON = {
   inline_keyboard: [

@@ -6,8 +6,14 @@
 const { polyfillResponse } = require('../lib/http');
 const { getWibDate } = require('../lib/dates');
 const { redisCommand } = require('../lib/redis');
-const { fetchSchedules } = require('../lib/supabase');
-const { sendTelegramMessage, formatScheduleList, fetchCombinedWatchlistSchedules } = require('../lib/telegram');
+const { fetchSchedules, fetchEmployeesByName } = require('../lib/supabase');
+const {
+  sendTelegramMessage,
+  formatScheduleList,
+  fetchCombinedWatchlistSchedules,
+  hasBeOrQaEmployee,
+  buildWeekdayFormReminder
+} = require('../lib/telegram');
 
 async function handler(req, res) {
   polyfillResponse(res);
@@ -25,7 +31,8 @@ async function handler(req, res) {
 
   const currentWib = getWibDate();
   const currentDayOfWeek = currentWib.getUTCDay(); // 0: Sun, 1: Mon, ..., 6: Sat
-  console.log(`⏰ Running Daily 18:00 WIB Cron Job Execution (WIB Day: ${currentDayOfWeek})...`);
+  const isWeekday = currentDayOfWeek >= 1 && currentDayOfWeek <= 5;
+  console.log(`⏰ Running Daily 18:00 WIB Cron Job Execution (WIB Day: ${currentDayOfWeek}, Weekday: ${isWeekday})...`);
 
   try {
     const chatIds = await redisCommand('SMEMBERS', 'reminders_list');
@@ -41,40 +48,74 @@ async function handler(req, res) {
     await Promise.all(
       chatIds.map(async (chatId) => {
         try {
-          const rawWatchlist = await redisCommand('GET', `watchlist:${chatId}`);
+          const [rawData, rawWatchlist] = await Promise.all([
+            redisCommand('GET', `reminder:${chatId}`),
+            redisCommand('GET', `watchlist:${chatId}`)
+          ]);
+
+          const reminder = rawData
+            ? (typeof rawData === 'string' ? JSON.parse(rawData) : rawData)
+            : null;
+
           let watchNames = [];
           if (rawWatchlist) {
             watchNames = typeof rawWatchlist === 'string' ? JSON.parse(rawWatchlist) : rawWatchlist;
           }
 
-          if (Array.isArray(watchNames) && watchNames.length > 0) {
+          const days = reminder?.days;
+          // Check if reminder is scheduled for current WIB day
+          if (days && Array.isArray(days) && days.length > 0 && days.length < 7) {
+            if (!days.includes(currentDayOfWeek)) {
+              console.log(`Skipping reminder for chat ${chatId} because today (Day ${currentDayOfWeek}) is not in scheduled days: [${days.join(', ')}]`);
+              return;
+            }
+          }
+
+          const hasWatchlist = Array.isArray(watchNames) && watchNames.length > 0;
+          const reminderName = reminder?.name;
+
+          if (!hasWatchlist && !reminderName) {
+            return;
+          }
+
+          let footerText = '';
+          let replyMarkup = null;
+
+          if (isWeekday) {
+            let isBeOrQa = false;
+            try {
+              if (reminderName) {
+                const employees = await fetchEmployeesByName(reminderName);
+                isBeOrQa = hasBeOrQaEmployee(employees);
+              } else if (hasWatchlist) {
+                const employeeLists = await Promise.all(
+                  watchNames.map(name => fetchEmployeesByName(name).catch(() => []))
+                );
+                isBeOrQa = employeeLists.some(list => hasBeOrQaEmployee(list));
+              }
+            } catch (roleErr) {
+              console.error(`Error checking employee role for chat ${chatId}:`, roleErr);
+              isBeOrQa = false;
+            }
+
+            const formReminder = buildWeekdayFormReminder(isBeOrQa);
+            footerText = formReminder.footerText;
+            replyMarkup = formReminder.replyMarkup;
+          }
+
+          const footerSuffix = footerText ? `\n\n${footerText}` : '';
+
+          if (hasWatchlist) {
             const replyMessage = await fetchCombinedWatchlistSchedules(watchNames);
-            const reminderText = `⏰ [REMINDER] Daily Team Watchlist (18:00 WIB):\n\n${replyMessage}`;
-            await sendTelegramMessage(chatId, reminderText);
+            const reminderText = `⏰ [REMINDER] Daily Team Watchlist (18:00 WIB):\n\n${replyMessage}${footerSuffix}`;
+            await sendTelegramMessage(chatId, reminderText, replyMarkup);
             processedCount++;
           } else {
-            const rawData = await redisCommand('GET', `reminder:${chatId}`);
-            if (rawData) {
-              const reminder = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
-              const name = reminder?.name;
-              const days = reminder?.days;
-
-              // Check if reminder is scheduled for current WIB day
-              if (days && Array.isArray(days) && days.length > 0 && days.length < 7) {
-                if (!days.includes(currentDayOfWeek)) {
-                  console.log(`Skipping reminder for chat ${chatId} because today (Day ${currentDayOfWeek}) is not in scheduled days: [${days.join(', ')}]`);
-                  return;
-                }
-              }
-
-              if (name) {
-                const schedules = await fetchSchedules(name);
-                const replyMessage = formatScheduleList(name, schedules);
-                const reminderText = `⏰ [REMINDER] Daily Schedule (18:00 WIB):\n\n${replyMessage}`;
-                await sendTelegramMessage(chatId, reminderText);
-                processedCount++;
-              }
-            }
+            const schedules = await fetchSchedules(reminderName);
+            const replyMessage = formatScheduleList(reminderName, schedules);
+            const reminderText = `⏰ [REMINDER] Daily Schedule (18:00 WIB):\n\n${replyMessage}${footerSuffix}`;
+            await sendTelegramMessage(chatId, reminderText, replyMarkup);
+            processedCount++;
           }
         } catch (err) {
           console.error(`Error processing reminder for chat ${chatId}:`, err);
